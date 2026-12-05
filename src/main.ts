@@ -11,18 +11,21 @@ const SPEED = Number(params.get('speed') ?? 1);
 const START = Number(params.get('start') ?? 0);
 const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
 /** Shared wall-clock start (ms) so separately opened windows play the run in lockstep.
- *  In clean exhibition mode without an explicit epoch, align to a shared 10-minute UTC boundary
- *  so independently opened cube faces stay synchronized automatically. */
+ *  In clean exhibition mode without an explicit epoch, align to a periodic 10-minute UTC window
+ *  so independently opened or reloaded cube faces always share the same simulation state. */
 const SYNC_PERIOD_MS = 600_000;
-const EPOCH = params.has('epoch')
+const AUTO_SYNC = !params.has('epoch') && params.has('clean') && START === 0 && !params.has('nosync');
+let syncWindow = AUTO_SYNC ? Math.floor(Date.now() / SYNC_PERIOD_MS) : 0;
+let epochMs: number | null = params.has('epoch')
   ? Number(params.get('epoch'))
-  : params.has('clean') && START === 0 && !params.has('nosync')
-    ? Math.floor(Date.now() / SYNC_PERIOD_MS) * SYNC_PERIOD_MS
+  : AUTO_SYNC
+    ? syncWindow * SYNC_PERIOD_MS
     : null;
 const VIEW = params.get('view'); // front | right | back | left; all four side by side when absent
 if (params.has('clean')) document.body.classList.add('clean');
 
-let seed = Number(params.get('seed') ?? 2612) >>> 0;
+const BASE_SEED = Number(params.get('seed') ?? 2612) >>> 0;
+let seed = BASE_SEED;
 /** Seeded so a render of the run is identical every time. */
 function rand() {
   seed = (seed + 0x6d2b79f5) >>> 0;
@@ -625,6 +628,27 @@ function reset(t: number) {
   restart(t);
 }
 
+/** Deterministic hard reset to t=0 at each AUTO_SYNC UTC window boundary so reloaded faces stay in lockstep. */
+function resetSimToEpochZero() {
+  for (const b of blobs) {
+    world.removeBody(b.body);
+    scene.remove(b.mesh);
+  }
+  for (const b of popping) {
+    scene.remove(b.mesh);
+    (b.mesh.material as THREE.Material).dispose();
+  }
+  blobs = [];
+  popping.length = 0;
+  seed = SIM_START_SEED;
+  simTime = 0;
+  nextSpawn = 0.6;
+  overAt = 0;
+  spawned = 0;
+  lastColor = -1;
+  phase = 'play';
+}
+
 function stepSim(spawnInterval = INTERVAL) {
   simTime += FIXED_DT;
   if (phase === 'play' && simTime >= nextSpawn) {
@@ -692,6 +716,7 @@ function skipTo(n: number) {
   nextSpawn = simTime + INTERVAL;
   for (const b of blobs) syncBlobMesh(b, simTime);
 }
+const SIM_START_SEED = seed;
 skipTo(START);
 const warmupTime = simTime;
 
@@ -738,8 +763,8 @@ layout();
 
 let paused = false;
 addEventListener('keydown', (e) => {
-  if (e.key === ' ' && EPOCH === null) paused = !paused;
-  else if ((e.key === 'r' || e.key === 'R') && EPOCH === null) reset(gameTime);
+  if (e.key === ' ' && epochMs === null) paused = !paused;
+  else if ((e.key === 'r' || e.key === 'R') && epochMs === null) reset(gameTime);
   else if (e.key === 'f' || e.key === 'F') {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen();
@@ -751,9 +776,24 @@ let gameTime = simTime;
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (EPOCH !== null) gameTime = warmupTime + Math.max(0, ((Date.now() - EPOCH) / 1000) * SPEED);
+  if (AUTO_SYNC) {
+    const w = Math.floor(Date.now() / SYNC_PERIOD_MS);
+    if (w !== syncWindow) {
+      syncWindow = w;
+      epochMs = w * SYNC_PERIOD_MS;
+      resetSimToEpochZero();
+    }
+  }
+  if (epochMs !== null) gameTime = warmupTime + Math.max(0, ((Date.now() - epochMs) / 1000) * SPEED);
   else if (!paused) gameTime += dt * SPEED;
   const t = gameTime;
+
+  // Catch up silently (without rendering fast-forward frames) when joining mid-window.
+  if (!paused && epochMs !== null && simTime + 0.5 < t) {
+    const deadline = performance.now() + 12;
+    while (simTime + FIXED_DT <= t && performance.now() < deadline) stepSim();
+    if (simTime + 0.5 < t) return;
+  }
 
   if (!paused) {
     let steps = 0;
