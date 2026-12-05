@@ -2,15 +2,15 @@
 
 A 3D Tetris visual for the four sides of the suspended LED cube (1280×1280 each): a 10×10 well of bubbly, cushiony pieces in Christmas colors, seen from the front, right, back and left as orthographic views (no perspective). Each piece is one connected cushion; when a plane clears, pieces cut by it split into their remaining connected parts.
 
-There is no score and no randomness. One choreographed run of 136 pieces plays in order, and a piece drops every 5 s with gravity. Each piece lands with a damped spring that travels down into the cushions underneath. The back of the well recedes into depth fog.
+There is no score and no randomness. One choreographed run of 182 pieces plays in order, and a piece drops every 5 s with gravity. Each piece lands with a damped spring that travels down into the cushions underneath. The back of the well recedes into depth fog.
 
 | Stage | Pieces | What happens |
 | --- | --- | --- |
 | 1 | 1–25 | A full floor is laid and clears. |
 | 2 | 26–75 | A floor with two 2×2 windows, then a full plane on top that clears. The windows are filled with gold pieces, so the floor clears too. |
-| 3 | 76–136 | Four 2-high tiers stack into a stepped tree, and a gold star piece pokes through the sky line. |
+| 3 | 76–182 | Four 2-high tiers stack into a stepped tree spanning the full 10×10 base, and a gold star piece pokes through the sky line. |
 
-When the star breaks the sky line, the run ends. All cushions pop in a sparkle burst and the run restarts from stage 1. At 5 s per piece, a run lasts about 11.5 minutes.
+When the star breaks the sky line, the run ends. All cushions pop in a sparkle burst and the run restarts from stage 1. At 5 s per piece, a run lasts about 15 minutes.
 
 ## Run
 

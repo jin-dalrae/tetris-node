@@ -130,18 +130,20 @@ export function buildScript(): Step[] {
   clear(0);
 
   // Stage 3: a stepped tree of 2-high tiers, topped by a star that pokes through the sky.
+  // The base spans the full well; a hidden 2x2 shaft in its core keeps those planes from clearing.
   const greens = [Color.Pine, Color.Fir, Color.Green, Color.Holly];
   const ornaments = [Color.Red, Color.Gold, Color.Candy, Color.Silver, Color.Berry];
   const all = [Kind.L, Kind.T, Kind.S, Kind.ScrewR, Kind.I, Kind.Tripod, Kind.ScrewL, Kind.O];
   let tier = 0;
-  for (let half = 4; half >= 1; half--, tier++) {
+  const core = (x: number, z: number) => Math.abs(x - (W - 1) / 2) < 1 && Math.abs(z - (D - 1) / 2) < 1;
+  for (let half = W / 2; half >= 2; half--, tier++) {
     const lo = W / 2 - half;
-    steps.push(
-      ...tile(occ, square(tier * 2, tier * 2 + 2, lo, W / 2 + half), {
-        kinds: all,
-        color: (_, n) => (n % 5 === 2 ? ornaments[(n + tier) % ornaments.length] : greens[tier]),
-      }),
-    );
+    const box = square(tier * 2, tier * 2 + 2, lo, W / 2 + half);
+    const color = (_: number, n: number) => (n % 5 === 2 ? ornaments[(n + tier) % ornaments.length] : greens[tier]);
+    if (tier === 0)
+      for (let y = 0; y < 2; y++)
+        steps.push(...tile(occ, (x, py, z) => py === y && box(x, py, z) && !core(x, z), { kinds: flat, flatOnly: true, color }));
+    else steps.push(...tile(occ, box, { kinds: all, allowHoles: tier === 1, color }));
   }
   const vertical = ORIENTATIONS[Kind.I].find((s) => s.every((c) => c[0] === 0 && c[2] === 0))!;
   steps.push({ shape: vertical, x: W / 2 - 1, y: tier * 2, z: D / 2 - 1, color: Color.Gold });
