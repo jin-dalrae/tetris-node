@@ -530,9 +530,9 @@ function updateBlob(b: Blob, t: number) {
   if (b.fall) {
     const e = (t - b.fall.t0) / b.fall.dur;
     if (e >= 1) {
-      const drop = b.fall.drop;
+      const { drop, t0: f0, dur } = b.fall;
       b.fall = undefined;
-      b.bounce = { t0: t, v0: Math.min(4.2, 2.2 + drop * 0.6) };
+      b.bounce = { t0: f0 + dur, v0: Math.min(4.2, 2.2 + drop * 0.6) };
     } else if (e > 0) offset = b.fall.drop * (1 - e * e);
     else offset = b.fall.drop;
   }
