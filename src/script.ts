@@ -1,4 +1,15 @@
-import { columnHeights, D, H, HS, idx, Kind, ORIENTATIONS, W, type Shape } from './game';
+import {
+  Board,
+  D,
+  extent,
+  H,
+  HS,
+  Kind,
+  landingY,
+  ORIENTATIONS,
+  W,
+  type Shape,
+} from './game';
 
 export const Color = {
   Red: 0,
@@ -7,11 +18,20 @@ export const Color = {
   Candy: 3,
   Ice: 4,
   Berry: 5,
-  Silver: 6,
-  Holly: 7,
-  Pine: 8,
-  Fir: 9,
+  Cream: 6,
+  Pine: 7,
 } as const;
+
+const PALETTE = [
+  Color.Red,
+  Color.Cream,
+  Color.Green,
+  Color.Gold,
+  Color.Candy,
+  Color.Berry,
+  Color.Ice,
+  Color.Pine,
+];
 
 export interface Step {
   shape: Shape;
@@ -21,132 +41,175 @@ export interface Step {
   color: number;
 }
 
-type Region = (x: number, y: number, z: number) => boolean;
-
-interface TileOptions {
-  kinds: number[];
-  flatOnly?: boolean;
-  /** Lets a piece bridge an open hole, as long as it still rests on something. */
-  allowHoles?: boolean;
-  color: (kind: number, n: number) => number;
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-const LAYER_COLORS = [Color.Red, Color.Gold, Color.Green, Color.Candy, Color.Ice];
+/** Pairs of true 3D pieces (Tripod / ScrewR / ScrewL) that interlock to fill a 2×2×2 block. */
+function make2x2x2Pairs(): [Shape, Shape][] {
+  const kinds = [Kind.Tripod, Kind.ScrewR, Kind.ScrewL];
+  const pairs: [Shape, Shape][] = [];
+  for (const k of kinds) {
+    for (const a of ORIENTATIONS[k]) {
+      const [ax, ay, az] = extent(a);
+      if (ax > 2 || ay > 2 || az > 2) continue;
+      // Must be able to rest on y=0 with no overhang below it in the empty 2x2x2.
+      const aSet = new Set(a.map((c) => c.join(',')));
+      const bCells: [number, number, number][] = [];
+      for (let y = 0; y < 2; y++)
+        for (let z = 0; z < 2; z++)
+          for (let x = 0; x < 2; x++) if (!aSet.has(`${x},${y},${z}`)) bCells.push([x, y, z]);
+      // Check that 'a' can land at y=0 on empty floor, and 'b' can land at y=0 after 'a' is placed.
+      const h0 = new Int32Array(W * D);
+      if (landingY(h0, a, 0, 0) !== 0) continue;
+      const bBoard = new Board();
+      bBoard.place(a, 0, 0, 0, 0);
+      const h1 = bBoard.heights();
+      if (landingY(h1, bCells, 0, 0) !== 0) continue;
+      pairs.push([a, bCells]);
+    }
+  }
+  return pairs;
+}
 
 /**
- * Exact-covers a region with pieces that can each be dropped straight from the sky,
- * filling cells in reading order: bottom-up, back-to-front, left-to-right.
+ * Seeded-random 3D Tetris run:
+ * - True 3D shapes spanning X, Y and Z.
+ * - Drops in random order across the full 10×10 well, clearing planes along the way,
+ *   then naturally stacking up across the whole well until reaching the sky.
  */
-function tile(occ: Uint8Array, region: Region, opts: TileOptions): Step[] {
-  const order: number[][] = [];
-  for (let y = 0; y < HS; y++)
-    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (region(x, y, z)) order.push([x, y, z]);
+export function buildScript(seed = 2612): Step[] {
+  const rand = rng(seed);
+  let lastColor = -1;
+  const pickColor = () => {
+    let c = PALETTE[Math.floor(rand() * PALETTE.length)];
+    if (c === lastColor)
+      c = PALETTE[(PALETTE.indexOf(c) + 1 + Math.floor(rand() * (PALETTE.length - 1))) % PALETTE.length];
+    lastColor = c;
+    return c;
+  };
 
+  const board = new Board();
+  const steps: Step[] = [];
+  const pairs = make2x2x2Pairs();
   const heights = new Int32Array(W * D);
-  const steps: Step[] = [];
-  let budget = 200_000;
 
-  const fits = (shape: Shape, x: number, y: number, z: number) => {
-    for (const [cx, cy, cz] of shape) {
-      const px = x + cx, py = y + cy, pz = z + cz;
-      if (px < 0 || pz < 0 || py < 0 || px >= W || pz >= D || py >= HS) return false;
-      if (!region(px, py, pz) || occ[idx(px, py, pz)]) return false;
+  // Phase 1: 25 interlocking 3D pairs (50 pieces) across the 10×10 floor, dropped in random order.
+  // Hold back the final partner briefly while a few upper 3D pieces land elsewhere, so when the
+  // planes clear, those upper cushions visibly drop down to the ground.
+  const queue: { shape: Shape; x: number; z: number; order: number }[] = [];
+  for (let bz = 0; bz < D; bz += 2) {
+    for (let bx = 0; bx < W; bx += 2) {
+      const [a, b] = pairs[Math.floor(rand() * pairs.length)];
+      const tA = rand();
+      const tB = tA + 0.05 + rand() * 0.95; // b always arrives after its partner a
+      queue.push({ shape: a, x: bx, z: bz, order: tA });
+      queue.push({ shape: b, x: bx, z: bz, order: tB });
     }
-    columnHeights(occ, heights);
-    let resting = false;
-    for (const [cx, cy, cz] of shape) {
-      if (shape.some((o) => o[0] === cx && o[2] === cz && o[1] < cy)) continue;
-      const h = heights[x + cx + W * (z + cz)];
-      if (h > y + cy) return false; // blocked from above
-      if (h === y + cy) resting = true;
-      else if (!opts.allowHoles) return false;
-    }
-    return resting;
-  };
-
-  const solve = (from: number): boolean => {
-    let i = from;
-    while (i < order.length && occ[idx(order[i][0], order[i][1], order[i][2])]) i++;
-    if (i === order.length) return true;
-    if (--budget < 0) return false;
-    const [x, y, z] = order[i];
-    const n = steps.length;
-    const kinds = opts.kinds.map((_, k) => opts.kinds[(k + n) % opts.kinds.length]);
-    for (const kind of kinds)
-      for (const shape of ORIENTATIONS[kind]) {
-        if (opts.flatOnly && shape.some((c) => c[1] !== 0)) continue;
-        const [ax, ay, az] = shape[0];
-        const px = x - ax, py = y - ay, pz = z - az;
-        if (!fits(shape, px, py, pz)) continue;
-        for (const [cx, cy, cz] of shape) occ[idx(px + cx, py + cy, pz + cz)] = 1;
-        steps.push({ shape, x: px, y: py, z: pz, color: opts.color(kind, n) });
-        if (solve(i + 1)) return true;
-        steps.pop();
-        for (const [cx, cy, cz] of shape) occ[idx(px + cx, py + cy, pz + cz)] = 0;
-      }
-    return false;
-  };
-
-  if (!solve(0)) throw new Error('could not tile region');
-  return steps;
-}
-
-const square = (y0: number, y1: number, lo: number, hi: number): Region => (x, y, z) =>
-  y >= y0 && y < y1 && x >= lo && x < hi && z >= lo && z < hi;
-
-/** Two 2x2 windows left open in the second floor, filled after the plane above clears. */
-const WINDOWS = [
-  [2, 2],
-  [6, 6],
-];
-const inWindow = (x: number, z: number) => WINDOWS.some(([wx, wz]) => x >= wx && x < wx + 2 && z >= wz && z < wz + 2);
-
-/** The whole choreographed run, played in order. */
-export function buildScript(): Step[] {
-  const occ = new Uint8Array(W * HS * D);
-  const flat = [Kind.I, Kind.L, Kind.T, Kind.S, Kind.O];
-  const layerColor = (kind: number) => LAYER_COLORS[kind];
-  const clear = (y: number) => {
-    occ.copyWithin(y * W * D, (y + 1) * W * D);
-    occ.fill(0, (HS - 1) * W * D);
-  };
-  const steps: Step[] = [];
-
-  // Stage 1: one full floor that clears.
-  steps.push(...tile(occ, square(0, 1, 0, W), { kinds: flat, flatOnly: true, color: layerColor }));
-  clear(0);
-
-  // Stage 2: a windowed floor, a full plane on top that clears, then the windows close.
-  steps.push(
-    ...tile(occ, (x, y, z) => y === 0 && !inWindow(x, z), { kinds: flat, flatOnly: true, color: layerColor }),
-  );
-  steps.push(
-    ...tile(occ, square(1, 2, 0, W), { kinds: flat, flatOnly: true, allowHoles: true, color: layerColor }),
-  );
-  clear(1);
-  steps.push(
-    ...tile(occ, (x, y, z) => y === 0 && inWindow(x, z), { kinds: [Kind.O], flatOnly: true, color: () => Color.Gold }),
-  );
-  clear(0);
-
-  // Stage 3: a stepped tree of 2-high tiers, topped by a star that pokes through the sky.
-  // The base spans the full well; a hidden 2x2 shaft in its core keeps those planes from clearing.
-  const greens = [Color.Pine, Color.Fir, Color.Green, Color.Holly];
-  const ornaments = [Color.Red, Color.Gold, Color.Candy, Color.Silver, Color.Berry];
-  const all = [Kind.L, Kind.T, Kind.S, Kind.ScrewR, Kind.I, Kind.Tripod, Kind.ScrewL, Kind.O];
-  let tier = 0;
-  const core = (x: number, z: number) => Math.abs(x - (W - 1) / 2) < 1 && Math.abs(z - (D - 1) / 2) < 1;
-  for (let half = W / 2; half >= 2; half--, tier++) {
-    const lo = W / 2 - half;
-    const box = square(tier * 2, tier * 2 + 2, lo, W / 2 + half);
-    const color = (_: number, n: number) => (n % 5 === 2 ? ornaments[(n + tier) % ornaments.length] : greens[tier]);
-    if (tier === 0)
-      for (let y = 0; y < 2; y++)
-        steps.push(...tile(occ, (x, py, z) => py === y && box(x, py, z) && !core(x, z), { kinds: flat, flatOnly: true, color }));
-    else steps.push(...tile(occ, box, { kinds: all, allowHoles: tier === 1, color }));
   }
-  const vertical = ORIENTATIONS[Kind.I].find((s) => s.every((c) => c[0] === 0 && c[2] === 0))!;
-  steps.push({ shape: vertical, x: W / 2 - 1, y: tier * 2, z: D / 2 - 1, color: Color.Gold });
-  if (tier * 2 + 4 <= H) throw new Error('the star must reach the sky');
+  queue.sort((u, v) => u.order - v.order);
+
+  const shapes3D = [
+    Kind.Tripod,
+    Kind.ScrewR,
+    Kind.ScrewL,
+    Kind.Arch3D,
+    Kind.Stair3D,
+    Kind.BendT3D,
+    Kind.TowerL3D,
+    Kind.StepS3D,
+  ];
+
+  const finalPartner = queue.pop()!;
+  for (const item of queue) {
+    board.heights(heights);
+    const y = landingY(heights, item.shape, item.x, item.z);
+    const color = pickColor();
+    board.place(item.shape, item.x, y, item.z, color);
+    steps.push({ shape: item.shape, x: item.x, y, z: item.z, color });
+    const full = board.fullPlanes();
+    if (full.length) board.removePlanes(full);
+  }
+
+  // Drop 6 upper 3D pieces on top of the completed columns (avoiding finalPartner's 2×2 spot).
+  for (let n = 0; n < 6; n++) {
+    board.heights(heights);
+    const kind = shapes3D[Math.floor(rand() * shapes3D.length)];
+    const orients = ORIENTATIONS[kind];
+    const shape = orients[Math.floor(rand() * orients.length)];
+    const [ex, ey, ez] = extent(shape);
+    for (let tries = 0; tries < 40; tries++) {
+      const x = Math.floor(rand() * (W - ex + 1));
+      const z = Math.floor(rand() * (D - ez + 1));
+      const overlapsFinal =
+        x < finalPartner.x + 2 && x + ex > finalPartner.x && z < finalPartner.z + 2 && z + ez > finalPartner.z;
+      if (overlapsFinal) continue;
+      const y = landingY(heights, shape, x, z);
+      if (y < 2 || y + ey > HS) continue;
+      const color = pickColor();
+      board.place(shape, x, y, z, color);
+      steps.push({ shape, x, y, z, color });
+      break;
+    }
+  }
+
+  // Now drop finalPartner to complete & clear planes 0 and 1, dropping the upper pieces down!
+  {
+    board.heights(heights);
+    const y = landingY(heights, finalPartner.shape, finalPartner.x, finalPartner.z);
+    const color = pickColor();
+    board.place(finalPartner.shape, finalPartner.x, y, finalPartner.z, color);
+    steps.push({ shape: finalPartner.shape, x: finalPartner.x, y, z: finalPartner.z, color });
+    const full = board.fullPlanes();
+    if (full.length) board.removePlanes(full);
+  }
+
+  // Phase 2: pure seeded-random 3D polycubes stacking naturally across all 10×10 columns until reaching the sky.
+
+  while (steps.length < 185) {
+    board.heights(heights);
+    let maxH = 0;
+    for (let i = 0; i < heights.length; i++) if (heights[i] > maxH) maxH = heights[i];
+    if (maxH > H) break;
+
+    const kind = shapes3D[Math.floor(rand() * shapes3D.length)];
+    const orients = ORIENTATIONS[kind];
+    const shape = orients[Math.floor(rand() * orients.length)];
+    const [ex, ey, ez] = extent(shape);
+
+    let bestX = 0, bestZ = 0, bestY = 0, bestScore = Infinity;
+    for (let tries = 0; tries < 18; tries++) {
+      const x = Math.floor(rand() * (W - ex + 1));
+      const z = Math.floor(rand() * (D - ez + 1));
+      const y = landingY(heights, shape, x, z);
+      if (y + ey > HS) continue;
+      let holes = 0;
+      for (const [cx, cy, cz] of shape) {
+        if (shape.some((o) => o[0] === cx && o[2] === cz && o[1] < cy)) continue;
+        holes += y + cy - heights[x + cx + W * (z + cz)];
+      }
+      const score = y * 1.35 + holes * 0.65 + rand() * 2.0;
+      if (score < bestScore) {
+        bestScore = score;
+        bestX = x;
+        bestZ = z;
+        bestY = y;
+      }
+    }
+
+    const color = pickColor();
+    board.place(shape, bestX, bestY, bestZ, color);
+    steps.push({ shape, x: bestX, y: bestY, z: bestZ, color });
+    const full = board.fullPlanes();
+    if (full.length) board.removePlanes(full);
+  }
+
   return steps;
 }

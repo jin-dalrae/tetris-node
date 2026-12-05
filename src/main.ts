@@ -26,13 +26,13 @@ function rand() {
 
 const GRAVITY = 7.5; // cells / s^2
 const SPAWN_Y = H + 6;
-const CELL = 0.93;
+const CELL = 0.95;
 
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -42,7 +42,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.5;
+scene.environmentIntensity = 0.35;
 
 function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -56,28 +56,32 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 scene.background = canvasTexture(4, 256, (g) => {
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#040a1c');
-  grad.addColorStop(0.55, '#0a1f3c');
-  grad.addColorStop(1, '#0d2a22');
+  grad.addColorStop(0, '#12162b');
+  grad.addColorStop(0.55, '#1d2444');
+  grad.addColorStop(1, '#232d4a');
   g.fillStyle = grad;
   g.fillRect(0, 0, 4, 256);
 });
 
-// Depth cue for the flat views: the back of the well sinks into the night.
+// Depth cue for the flat views: the back of the well softens into twilight.
 const DIST = 30;
-scene.fog = new THREE.Fog('#0b1d36', DIST - D / 2 - 1, DIST + D / 2 + 24);
+scene.fog = new THREE.Fog('#1c2442', DIST - D / 2 - 0.5, DIST + D / 2 + 22);
 
-scene.add(new THREE.HemisphereLight('#fff1dc', '#1a2a44', 0.9));
-const key = new THREE.DirectionalLight('#ffe4bf', 2.4);
-key.position.set(9, 20, 9);
-key.target.position.set(0, 3, 0);
+scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.35));
+const key = new THREE.DirectionalLight('#fff0da', 1.85);
+key.position.set(8, 19, 11);
+key.target.position.set(0, 4, 0);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
 key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.03;
-key.shadow.radius = 4;
+key.shadow.normalBias = 0.035;
+key.shadow.radius = 5;
 scene.add(key, key.target);
+
+const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
+fill.position.set(-10, 8, -9);
+scene.add(fill);
 
 // ---------- cameras (orthographic, no perspective) ----------
 /** Visible height: the 10×10 face plus a hairline margin. */
@@ -97,12 +101,12 @@ const SIDES = [
   return { name, cam, dx, dz, layer: i + 1 };
 });
 
-// ---------- materials ----------
+// ---------- materials (custom Three.js plush / velvet fleece shader) ----------
 const candy = canvasTexture(128, 128, (g) => {
-  g.fillStyle = '#fbf6ec';
+  g.fillStyle = '#fff5ea';
   g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#d3243a';
-  g.lineWidth = 18;
+  g.strokeStyle = '#e8485c';
+  g.lineWidth = 20;
   for (let i = -128; i < 256; i += 48) {
     g.beginPath();
     g.moveTo(i, 0);
@@ -110,36 +114,85 @@ const candy = canvasTexture(128, 128, (g) => {
     g.stroke();
   }
 });
+candy.wrapS = candy.wrapT = THREE.RepeatWrapping;
 
-const cushion = (color: string, extra: THREE.MeshPhysicalMaterialParameters = {}) =>
-  new THREE.MeshPhysicalMaterial({
+function plushMaterial(
+  color: string,
+  fuzzHex: string,
+  extra: THREE.MeshPhysicalMaterialParameters = {},
+) {
+  const mat = new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.48,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.32,
-    sheen: 0.9,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color('#fff4e6'),
+    roughness: 0.94,
+    metalness: 0,
+    clearcoat: 0,
+    sheen: 1,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(fuzzHex),
     ...extra,
   });
+  const fuzzColor = new THREE.Color(fuzzHex);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFuzzColor = { value: fuzzColor };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPlushPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlushPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uFuzzColor;
+        varying vec3 vPlushPos;
+        float plushHash(vec3 p) {
+          p = fract(p * 0.3183099 + 0.1);
+          p *= 17.0;
+          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+        float plushNoise(vec3 x) {
+          vec3 i = floor(x);
+          vec3 f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(plushHash(i + vec3(0,0,0)), plushHash(i + vec3(1,0,0)), f.x),
+                mix(plushHash(i + vec3(0,1,0)), plushHash(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(plushHash(i + vec3(0,0,1)), plushHash(i + vec3(1,0,1)), f.x),
+                mix(plushHash(i + vec3(0,1,1)), plushHash(i + vec3(1,1,1)), f.x), f.y),
+            f.z
+          );
+        }`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        // Procedural fleece nap + downy Fresnel rim fuzz + cozy subsurface wrap lift.
+        float nap = plushNoise(vPlushPos * 34.0) * 0.65 + plushNoise(vPlushPos * 78.0) * 0.35;
+        float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.1);
+        float microFuzz = (nap - 0.5) * 0.095;
+        gl_FragColor.rgb *= (1.0 + microFuzz);
+        gl_FragColor.rgb += uFuzzColor * rim * (0.28 + 0.16 * nap);
+        gl_FragColor.rgb += diffuseColor.rgb * 0.08;
+        #include <dithering_fragment>
+        `,
+      );
+  };
+  mat.customProgramCacheKey = () => `plush-v1-${fuzzHex}`;
+  return mat;
+}
 
 const MATERIALS: THREE.MeshPhysicalMaterial[] = [];
-MATERIALS[Color.Red] = cushion('#d7263d');
-MATERIALS[Color.Gold] = cushion('#f2b84b', { metalness: 0.35, roughness: 0.32 });
-MATERIALS[Color.Green] = cushion('#2a9d5c');
-MATERIALS[Color.Candy] = cushion('#ffffff', { map: candy });
-MATERIALS[Color.Ice] = cushion('#a6d8ec');
-MATERIALS[Color.Berry] = cushion('#8e1b2e');
-MATERIALS[Color.Silver] = cushion('#d4dbe1', { metalness: 0.45, roughness: 0.3 });
-MATERIALS[Color.Holly] = cushion('#6fbf5a');
-MATERIALS[Color.Pine] = cushion('#145a3a');
-MATERIALS[Color.Fir] = cushion('#1f7a48');
-
+MATERIALS[Color.Red] = plushMaterial('#e84558', '#ffb3bd');
+MATERIALS[Color.Gold] = plushMaterial('#f5bf56', '#fff0c4', { roughness: 0.78 });
+MATERIALS[Color.Green] = plushMaterial('#38a875', '#a8f0c8');
+MATERIALS[Color.Candy] = plushMaterial('#ffffff', '#ffe5e9', { map: candy });
+MATERIALS[Color.Ice] = plushMaterial('#8bcce8', '#e3f7ff');
+MATERIALS[Color.Berry] = plushMaterial('#d96890', '#ffc4da');
+MATERIALS[Color.Cream] = plushMaterial('#fff3e4', '#ffffff');
+MATERIALS[Color.Pine] = plushMaterial('#2b7d6d', '#96e0cf');
 
 // ---------- set dressing ----------
 const floor = new THREE.Mesh(
   new RoundedBoxGeometry(W + 0.9, 0.7, D + 0.9, 4, 0.3),
-  new THREE.MeshPhysicalMaterial({ color: '#eef3f7', roughness: 0.92, sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
+  new THREE.MeshPhysicalMaterial({ color: '#f3f1f7', roughness: 0.94, sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
 );
 floor.position.y = -0.35;
 floor.receiveShadow = true;
@@ -147,7 +200,7 @@ scene.add(floor);
 
 const frame = new THREE.LineSegments(
   new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, D)),
-  new THREE.LineBasicMaterial({ color: '#e8c36a', transparent: true, opacity: 0.55 }),
+  new THREE.LineBasicMaterial({ color: '#ffe5b4', transparent: true, opacity: 0.18 }),
 );
 frame.position.y = H / 2;
 scene.add(frame);
@@ -161,7 +214,7 @@ for (const { dx, dz, layer } of SIDES) {
   for (let y = 0; y <= H; y++) pts.push(...wall(-W / 2, y), ...wall(W / 2, y));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#9fc0e8', transparent: true, opacity: 0.08 }));
+  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#b8cff0', transparent: true, opacity: 0.05 }));
   grid.layers.set(layer);
   scene.add(grid);
 }
@@ -174,42 +227,6 @@ const dot = canvasTexture(64, 64, (g) => {
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
 });
-
-// Fairy-light garlands scalloped along the sky line, one on the front edge of each view.
-const BULB_COLORS = ['#ff3b4e', '#ffd166', '#5ee08a', '#7fc8ff', '#fff6e0'];
-const bulbs: { halo: THREE.Sprite; phase: number; rate: number }[] = [];
-function garland(from: THREE.Vector3, to: THREE.Vector3, layer: number) {
-  const wire: THREE.Vector3[] = [];
-  const add = (o: THREE.Object3D) => {
-    o.layers.set(layer);
-    scene.add(o);
-  };
-  for (let i = 0; i <= 40; i++) {
-    const s = i / 40;
-    const p = from.clone().lerp(to, s);
-    p.y += 0.25 - 0.55 * Math.abs(Math.sin(2 * Math.PI * s));
-    wire.push(p);
-    if (i % 2 === 0) continue;
-    const n = bulbs.length;
-    const color = BULB_COLORS[n % BULB_COLORS.length];
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color, fog: false }));
-    bulb.position.copy(p).y -= 0.06;
-    const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: dot, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-    );
-    halo.position.copy(bulb.position);
-    add(bulb);
-    add(halo);
-    bulbs.push({ halo, phase: n * 2.399, rate: 1.2 + (n % 7) * 0.23 });
-  }
-  add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: '#1d4a2c' })));
-}
-for (const { dx, dz, layer } of SIDES) {
-  // Front edge of each face, running left to right as seen from its camera.
-  const c = new THREE.Vector3(dx * W / 2, H - 0.45, dz * D / 2);
-  const along = new THREE.Vector3(dz, 0, -dx).multiplyScalar(W / 2);
-  garland(c.clone().sub(along), c.clone().add(along), layer);
-}
 
 // ---------- particles: snow + sparkles ----------
 interface Snow { points: THREE.Points; speed: Float32Array; phase: Float32Array; scale: number }
@@ -285,13 +302,33 @@ interface Blob {
   pop?: { t0: number };
 }
 
-const R = 0.28;
+const R = 0.34;
 const geometryCache = new Map<string, THREE.BufferGeometry>();
 
+/** Builds one plump, marshmallow-like pillow cell with domed faces and softly rounded corners. */
+function makePillowCell(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1, 14, 14, 14);
+  const pos = g.attributes.position;
+  const n = 3.0; // superellipsoid exponent: plump squircle cushion
+  for (let i = 0; i < pos.count; i++) {
+    const ux = pos.getX(i) * 2;
+    const uy = pos.getY(i) * 2;
+    const uz = pos.getZ(i) * 2;
+    const r = Math.pow(Math.abs(ux) ** n + Math.abs(uy) ** n + Math.abs(uz) ** n, 1 / n);
+    const s = (CELL * 0.525) / Math.max(r, 1e-5);
+    // Gentle outward puff on the middle of each face so it never reads as a flat box.
+    const puff = 1 + 0.055 * (1 - ux * ux * 0.5) * (1 - uy * uy * 0.5) * (1 - uz * uz * 0.5);
+    pos.setXYZ(i, ux * s * puff, uy * s * puff, uz * s * puff);
+  }
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+const basePillow = makePillowCell();
+
 /**
- * Fuses the cells of a piece into one cushion: a rounded cube per cell, a rounded bridge
- * between each pair of neighbours, and a filler wherever four cells meet around a corner.
- * The origin is the bottom centre of the bounding box so squash anchors to the floor.
+ * Fuses the cells of a 3D piece into one connected plush cushion: plump pillow lobes per cell
+ * joined by slightly pinched soft bridges so seams read like stitched stuffed-toy compartments.
  */
 function blobGeometry(cells: Vec3[]) {
   const mx = Math.min(...cells.map((c) => c[0]));
@@ -305,25 +342,16 @@ function blobGeometry(cells: Vec3[]) {
   const at = (c: Vec3, o: Vec3) => has.has(`${c[0] + o[0]},${c[1] + o[1]},${c[2] + o[2]}`);
   const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const parts: THREE.BufferGeometry[] = [];
-  const box = (size: Vec3, center: Vec3) =>
-    parts.push(new RoundedBoxGeometry(...size, 5, R).translate(center[0] + 0.5, center[1] + 0.5, center[2] + 0.5));
   for (const c of rel) {
-    box([CELL, CELL, CELL], c);
+    parts.push(basePillow.clone().translate(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5));
     axes.forEach((a, i) => {
       if (!at(c, a)) return;
-      const size: Vec3 = [CELL - 0.004, CELL - 0.004, CELL - 0.004];
-      size[i] = 1;
-      box(size, [c[0] + a[0] / 2, c[1] + a[1] / 2, c[2] + a[2] / 2]);
+      const size: Vec3 = [0.76, 0.76, 0.76];
+      size[i] = 0.88;
+      const bridge = new RoundedBoxGeometry(...size, 5, R * 0.85)
+        .translate(c[0] + a[0] / 2 + 0.5, c[1] + a[1] / 2 + 0.5, c[2] + a[2] / 2 + 0.5);
+      parts.push(bridge);
     });
-    for (let i = 0; i < 3; i++)
-      for (let j = i + 1; j < 3; j++) {
-        const a = axes[i], b = axes[j];
-        const ab: Vec3 = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-        if (!at(c, a) || !at(c, b) || !at(c, ab)) continue;
-        const size: Vec3 = [CELL - 0.008, CELL - 0.008, CELL - 0.008];
-        size[i] = size[j] = 1;
-        box(size, [c[0] + ab[0] / 2, c[1] + ab[1] / 2, c[2] + ab[2] / 2]);
-      }
   }
   const ex = Math.max(...rel.map((c) => c[0])) + 1;
   const ez = Math.max(...rel.map((c) => c[2])) + 1;
@@ -661,12 +689,6 @@ function tick() {
     }
     sparkGeo.attributes.position.needsUpdate = true;
     sparkGeo.attributes.color.needsUpdate = true;
-  }
-
-  for (const b of bulbs) {
-    const tw = 0.5 + 0.5 * Math.sin(t * b.rate + b.phase);
-    (b.halo.material as THREE.SpriteMaterial).opacity = 0.25 + 0.75 * tw * tw;
-    b.halo.scale.setScalar(0.55 + 0.35 * tw);
   }
 
   renderer.shadowMap.needsUpdate = true;

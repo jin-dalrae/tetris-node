@@ -8,19 +8,36 @@ export const HS = H + 4;
 export type Cell = readonly [x: number, y: number, z: number];
 export type Shape = readonly Cell[];
 
-// Classic flat tetrominoes plus the three 3D pieces from Blockout.
+// True 3D polycubes (all span X, Y and Z) plus classic shapes used in upright orientations.
 const BASE_SHAPES: Shape[] = [
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]], // I
-  [[0, 0, 0], [1, 0, 0], [0, 0, 1], [1, 0, 1]], // O
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 0, 1]], // L
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 0, 1]], // T
-  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [2, 0, 1]], // S
-  [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], // tripod
-  [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]], // right screw
-  [[0, 0, 0], [0, 0, 1], [0, 1, 1], [1, 1, 1]], // left screw
+  [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], // 0: Tripod (3D corner)
+  [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]], // 1: Right screw
+  [[0, 0, 0], [0, 0, 1], [0, 1, 1], [1, 1, 1]], // 2: Left screw
+  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [1, 1, 1], [0, 1, 1]], // 3: 3D arch
+  [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1], [2, 1, 1]], // 4: 3D stairs
+  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 1, 0], [1, 0, 1]], // 5: 3D T-branch
+  [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 2, 0], [0, 0, 1]], // 6: 3D tall corner
+  [[0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [1, 1, 2]], // 7: 3D snake
+  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 0, 1]], // 8: L (used upright)
+  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 0, 1]], // 9: T (used upright)
+  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [2, 0, 1]], // 10: S (used upright)
+  [[0, 0, 0], [1, 0, 0], [0, 0, 1], [1, 0, 1]], // 11: O (2x2)
 ];
 
-export const Kind = { I: 0, O: 1, L: 2, T: 3, S: 4, Tripod: 5, ScrewR: 6, ScrewL: 7 } as const;
+export const Kind = {
+  Tripod: 0,
+  ScrewR: 1,
+  ScrewL: 2,
+  Arch3D: 3,
+  Stair3D: 4,
+  BendT3D: 5,
+  TowerL3D: 6,
+  StepS3D: 7,
+  L: 8,
+  T: 9,
+  S: 10,
+  O: 11,
+} as const;
 
 function normalize(cells: Shape): Shape {
   const mx = Math.min(...cells.map((c) => c[0]));
