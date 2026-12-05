@@ -434,7 +434,7 @@ function blobGeometry(cells: readonly (readonly [number, number, number])[]) {
   return entry;
 }
 
-// ---------- planar 2D physics (X-Y translation, Z-axis spin only!) ----------
+// ---------- 3D rigid-body physics inside the 3-deep wall ----------
 const world = new CANNON.World({
   gravity: new CANNON.Vec3(0, -GRAVITY, 0),
   allowSleep: true,
@@ -442,22 +442,28 @@ const world = new CANNON.World({
 world.broadphase = new CANNON.SAPBroadphase(world);
 (world.solver as CANNON.GSSolver).iterations = 8;
 
-const wallMat = new CANNON.Material('wall');
+const floorMat = new CANNON.Material('floor');
+const glassMat = new CANNON.Material('glass');
 const cushionMat = new CANNON.Material('cushion');
 world.addContactMaterial(new CANNON.ContactMaterial(cushionMat, cushionMat, { friction: 0.36, restitution: 0.45 }));
-world.addContactMaterial(new CANNON.ContactMaterial(cushionMat, wallMat, { friction: 0.4, restitution: 0.42 }));
+world.addContactMaterial(new CANNON.ContactMaterial(cushionMat, floorMat, { friction: 0.45, restitution: 0.42 }));
+// Frictionless side/front/back containment walls so rotating cushions never wedge above the stack.
+world.addContactMaterial(new CANNON.ContactMaterial(cushionMat, glassMat, { friction: 0.0, restitution: 0.25 }));
 
-function addPlane(pos: [number, number, number], euler: [number, number, number]) {
-  const b = new CANNON.Body({ mass: 0, material: wallMat, shape: new CANNON.Plane() });
+// Front/back glass clearance exceeds the longest 4-cell cushion (3.84 u) so free 3D spin cannot jam across Z.
+const Z_WALL = D / 2 + 0.55;
+
+function addPlane(pos: [number, number, number], euler: [number, number, number], mat: CANNON.Material) {
+  const b = new CANNON.Body({ mass: 0, material: mat, shape: new CANNON.Plane() });
   b.position.set(...pos);
   b.quaternion.setFromEuler(...euler);
   world.addBody(b);
 }
-addPlane([0, 0, 0], [-Math.PI / 2, 0, 0]);
-addPlane([-W / 2, 0, 0], [0, Math.PI / 2, 0]);
-addPlane([W / 2, 0, 0], [0, -Math.PI / 2, 0]);
-addPlane([0, 0, -D / 2], [0, 0, 0]);
-addPlane([0, 0, D / 2], [0, Math.PI, 0]);
+addPlane([0, 0, 0], [-Math.PI / 2, 0, 0], floorMat);
+addPlane([-W / 2, 0, 0], [0, Math.PI / 2, 0], glassMat);
+addPlane([W / 2, 0, 0], [0, -Math.PI / 2, 0], glassMat);
+addPlane([0, 0, -Z_WALL], [0, 0, 0], glassMat);
+addPlane([0, 0, Z_WALL], [0, Math.PI, 0], glassMat);
 
 // 1-deep planar Tetris shapes (all z = 0).
 const PLANAR_SHAPES: Vec3[][] = [
@@ -519,6 +525,11 @@ function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
   const z = zOverride ?? (rand() - 0.5) * (D - 1.1);
   body.position.set(x, SPAWN_Y, z);
   body.quaternion.copy(randomQuat());
+  // Keep the rotated cushion clear of the front/back containment planes on spawn.
+  body.updateAABB();
+  const halfZ = (body.aabb.upperBound.z - body.aabb.lowerBound.z) * 0.5;
+  const maxZ = Math.max(0, Z_WALL - halfZ - 0.05);
+  body.position.z = Math.max(-maxZ, Math.min(maxZ, body.position.z));
   body.velocity.set((rand() - 0.5) * 1.4, -0.8, (rand() - 0.5) * 0.4);
   body.angularVelocity.set((rand() - 0.5) * 4.8, (rand() - 0.5) * 4.8, (rand() - 0.5) * 4.8);
 
