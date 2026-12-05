@@ -51,4 +51,4 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-side]')) {
   });
 }
 
-(document.getElementById('preview') as HTMLIFrameElement).src = 'side.html?clean&start=100';
+(document.getElementById('preview') as HTMLIFrameElement).src = 'side.html?clean&start=35';

@@ -591,10 +591,11 @@ function stepSim(spawnInterval = INTERVAL) {
     let settledTop = 0;
     for (const b of blobs) {
       if (simTime - b.spawnedAt > 2.8 && b.body.velocity.lengthSquared() < 0.2) {
-        if (b.body.position.y > settledTop) settledTop = b.body.position.y;
+        b.body.updateAABB();
+        if (b.body.aabb.upperBound.y > settledTop) settledTop = b.body.aabb.upperBound.y;
       }
     }
-    if (settledTop > H - 0.15 || spawned >= 150) {
+    if (settledTop > H || spawned >= 150) {
       phase = 'over';
       overAt = simTime + 4.0;
     }
@@ -625,16 +626,29 @@ function syncBlobMesh(b: Blob, t: number) {
 function skipTo(n: number) {
   if (n <= 0) return;
   const target = Math.min(n, 130);
-  while (spawned < target && phase === 'play') stepSim(0.65);
-  const settleUntil = simTime + 2.2;
-  while (simTime < settleUntil) {
-    simTime += FIXED_DT;
-    world.step(FIXED_DT);
+  const solver = world.solver as CANNON.GSSolver;
+  const prevIter = solver.iterations;
+  solver.iterations = 4;
+  const fastDt = FIXED_DT * 2;
+  while (spawned < target && phase === 'play') {
+    simTime += fastDt;
+    if (simTime >= nextSpawn) {
+      spawnCushion(simTime);
+      nextSpawn += 0.55;
+    }
+    world.step(fastDt);
   }
+  const settleUntil = simTime + 1.6;
+  while (simTime < settleUntil) {
+    simTime += fastDt;
+    world.step(fastDt);
+  }
+  solver.iterations = prevIter;
   nextSpawn = simTime + INTERVAL;
   for (const b of blobs) syncBlobMesh(b, simTime);
 }
 skipTo(START);
+const warmupTime = simTime;
 
 // ---------- loop ----------
 interface View { cam: THREE.OrthographicCamera; name: string; x: number; y: number; w: number; h: number }
@@ -692,7 +706,7 @@ let gameTime = simTime;
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (EPOCH !== null) gameTime = Math.max(simTime, ((Date.now() - EPOCH) / 1000) * SPEED);
+  if (EPOCH !== null) gameTime = warmupTime + Math.max(0, ((Date.now() - EPOCH) / 1000) * SPEED);
   else if (!paused) gameTime += dt * SPEED;
   const t = gameTime;
 
