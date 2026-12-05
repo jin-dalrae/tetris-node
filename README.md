@@ -35,7 +35,7 @@ The front page (`index.html`) serves as the exhibition launcher for all 5 NODE s
 ![Entrance LED wall preview](assets/wall-preview.png)
 
 - **Open 4 LED cube windows:** Launches `front`, `right`, `back`, and `left` at 1280 × 1280 with a shared `epoch` start timestamp so all four faces play in sync. Move each window onto its LED output and press `F` for fullscreen.
-- **Open Entrance LED wall (8640 × 2448):** Launches `wall.html` — a 3-deep layered wall (35.3 × 10 × 3) that starts half-stacked across the full width, with cushions tumbling down and spinning left/right only (Z-axis rotation locked to the wall plane).
+- **Open Entrance LED wall (8640 × 2448):** Launches `wall.html` — a 3-deep layered wall (35.3 × 10 × 3) that starts half-stacked across the full width, with cushions tumbling down and spinning freely in 3D.
 - **Open one 5120 × 1280 strip:** Launches all four cube faces side by side in a single window for hardware cropping.
 
 ### URL Parameters (`side.html`)

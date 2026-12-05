@@ -484,6 +484,13 @@ let overAt = 0;
 let spawned = 0;
 let lastColor = -1;
 
+/** Uniform random unit quaternion (Shoemake) using our seeded RNG. */
+function randomQuat() {
+  const u1 = rand(), u2 = rand() * Math.PI * 2, u3 = rand() * Math.PI * 2;
+  const s1 = Math.sqrt(1 - u1), s2 = Math.sqrt(u1);
+  return new CANNON.Quaternion(s1 * Math.sin(u2), s1 * Math.cos(u2), s2 * Math.sin(u3), s2 * Math.cos(u3));
+}
+
 function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
   const cells = PLANAR_SHAPES[Math.floor(rand() * PLANAR_SHAPES.length)];
   let color = PALETTE[Math.floor(rand() * PALETTE.length)];
@@ -503,9 +510,6 @@ function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
     angularDamping: 0.14,
     sleepSpeedLimit: 0.16,
     sleepTimeLimit: 1.2,
-    // Free X/Y/Z stacking inside the 3-deep wall; Z-axis spin only (left/right tumble, never tilting forward/back).
-    linearFactor: new CANNON.Vec3(1, 1, 1),
-    angularFactor: new CANNON.Vec3(0, 0, 1),
   });
   const half = new CANNON.Vec3(0.42, 0.42, 0.42);
   for (const [cx, cy, cz] of cells) {
@@ -514,9 +518,9 @@ function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
   const x = xOverride ?? (rand() - 0.5) * (W - 3.6);
   const z = zOverride ?? (rand() - 0.5) * (D - 1.1);
   body.position.set(x, SPAWN_Y, z);
-  body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), rand() * Math.PI * 2);
+  body.quaternion.copy(randomQuat());
   body.velocity.set((rand() - 0.5) * 1.4, -0.8, (rand() - 0.5) * 0.4);
-  body.angularVelocity.set(0, 0, (rand() - 0.5) * 4.8);
+  body.angularVelocity.set((rand() - 0.5) * 4.8, (rand() - 0.5) * 4.8, (rand() - 0.5) * 4.8);
 
   const b: Blob = { mesh, body, phase: rand() * 6.28, spawnedAt: t, springs: [] };
   body.addEventListener('collide', (ev: { contact: CANNON.ContactEquation }) => {
