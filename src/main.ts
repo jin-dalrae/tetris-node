@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Board, D, H, HS, idx, W } from './game';
 import { buildScript, Color, type Step } from './script';
 
@@ -26,7 +25,6 @@ function rand() {
 
 const GRAVITY = 7.5; // cells / s^2
 const SPAWN_Y = H + 6;
-const CELL = 0.95;
 
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -101,48 +99,44 @@ const SIDES = [
   return { name, cam, dx, dz, layer: i + 1 };
 });
 
-// ---------- materials (custom Three.js plush / velvet fleece shader) ----------
-const candy = canvasTexture(128, 128, (g) => {
-  g.fillStyle = '#fff5ea';
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#e8485c';
-  g.lineWidth = 20;
-  for (let i = -128; i < 256; i += 48) {
-    g.beginPath();
-    g.moveTo(i, 0);
-    g.lineTo(i + 128, 128);
-    g.stroke();
-  }
-});
-candy.wrapS = candy.wrapT = THREE.RepeatWrapping;
-
+// ---------- materials (custom Three.js plush / wool-felt shader) ----------
 function plushMaterial(
   color: string,
   fuzzHex: string,
-  extra: THREE.MeshPhysicalMaterialParameters = {},
+  opts: { stripeHex?: string; extra?: THREE.MeshPhysicalMaterialParameters } = {},
 ) {
   const mat = new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.94,
+    roughness: 0.96,
     metalness: 0,
     clearcoat: 0,
     sheen: 1,
-    sheenRoughness: 0.68,
+    sheenRoughness: 0.75,
     sheenColor: new THREE.Color(fuzzHex),
-    ...extra,
+    ...opts.extra,
   });
   const fuzzColor = new THREE.Color(fuzzHex);
+  const stripeColor = opts.stripeHex ? new THREE.Color(opts.stripeHex) : null;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFuzzColor = { value: fuzzColor };
+    if (stripeColor) shader.uniforms.uStripeColor = { value: stripeColor };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPlushPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlushPos = position;');
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aSeam;\nvarying vec3 vPlushPos;\nvarying float vSeam;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvPlushPos = position;\nvSeam = aSeam;',
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform vec3 uFuzzColor;
+        ${stripeColor ? 'uniform vec3 uStripeColor;' : ''}
         varying vec3 vPlushPos;
+        varying float vSeam;
         float plushHash(vec3 p) {
           p = fract(p * 0.3183099 + 0.1);
           p *= 17.0;
@@ -162,28 +156,42 @@ function plushMaterial(
         }`,
       )
       .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        ${
+          stripeColor
+            ? `float stripePhase = fract((vPlushPos.x + vPlushPos.y + vPlushPos.z) * 1.45);
+               float stripeMask = smoothstep(0.42, 0.48, stripePhase) * (1.0 - smoothstep(0.88, 0.94, stripePhase));
+               diffuseColor.rgb = mix(diffuseColor.rgb, uStripeColor, stripeMask);`
+            : ''
+        }`,
+      )
+      .replace(
         '#include <dithering_fragment>',
         `
-        // Procedural fleece nap + downy Fresnel rim fuzz + cozy subsurface wrap lift.
-        float nap = plushNoise(vPlushPos * 34.0) * 0.65 + plushNoise(vPlushPos * 78.0) * 0.35;
+        // Multi-scale wool-felt fiber texture + downy Fresnel fuzz + quilted stitch crease shadow.
+        float f1 = plushNoise(vPlushPos * 24.0);
+        float f2 = plushNoise(vPlushPos * 58.0);
+        float f3 = plushNoise(vPlushPos * 130.0);
+        float felt = f1 * 0.45 + f2 * 0.35 + f3 * 0.20;
         float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.1);
-        float microFuzz = (nap - 0.5) * 0.095;
-        gl_FragColor.rgb *= (1.0 + microFuzz);
-        gl_FragColor.rgb += uFuzzColor * rim * (0.28 + 0.16 * nap);
-        gl_FragColor.rgb += diffuseColor.rgb * 0.08;
+        gl_FragColor.rgb *= (0.91 + 0.18 * felt);
+        gl_FragColor.rgb *= (1.0 - vSeam * 0.28);
+        gl_FragColor.rgb += uFuzzColor * rim * (0.26 + 0.18 * f2) * (1.0 - vSeam * 0.6);
+        gl_FragColor.rgb += diffuseColor.rgb * 0.07;
         #include <dithering_fragment>
         `,
       );
   };
-  mat.customProgramCacheKey = () => `plush-v1-${fuzzHex}`;
+  mat.customProgramCacheKey = () => `felt-plush-v3-${fuzzHex}-${opts.stripeHex ?? ''}`;
   return mat;
 }
 
 const MATERIALS: THREE.MeshPhysicalMaterial[] = [];
 MATERIALS[Color.Red] = plushMaterial('#e84558', '#ffb3bd');
-MATERIALS[Color.Gold] = plushMaterial('#f5bf56', '#fff0c4', { roughness: 0.78 });
+MATERIALS[Color.Gold] = plushMaterial('#f5bf56', '#fff0c4', { extra: { roughness: 0.78 } });
 MATERIALS[Color.Green] = plushMaterial('#38a875', '#a8f0c8');
-MATERIALS[Color.Candy] = plushMaterial('#ffffff', '#ffe5e9', { map: candy });
+MATERIALS[Color.Candy] = plushMaterial('#fff4e8', '#ffe5e9', { stripeHex: '#e8485c' });
 MATERIALS[Color.Ice] = plushMaterial('#8bcce8', '#e3f7ff');
 MATERIALS[Color.Berry] = plushMaterial('#d96890', '#ffc4da');
 MATERIALS[Color.Cream] = plushMaterial('#fff3e4', '#ffffff');
@@ -302,33 +310,22 @@ interface Blob {
   pop?: { t0: number };
 }
 
-const R = 0.34;
 const geometryCache = new Map<string, THREE.BufferGeometry>();
 
-/** Builds one plump, marshmallow-like pillow cell with domed faces and softly rounded corners. */
-function makePillowCell(): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(1, 1, 1, 14, 14, 14);
-  const pos = g.attributes.position;
-  const n = 3.0; // superellipsoid exponent: plump squircle cushion
-  for (let i = 0; i < pos.count; i++) {
-    const ux = pos.getX(i) * 2;
-    const uy = pos.getY(i) * 2;
-    const uz = pos.getZ(i) * 2;
-    const r = Math.pow(Math.abs(ux) ** n + Math.abs(uy) ** n + Math.abs(uz) ** n, 1 / n);
-    const s = (CELL * 0.525) / Math.max(r, 1e-5);
-    // Gentle outward puff on the middle of each face so it never reads as a flat box.
-    const puff = 1 + 0.055 * (1 - ux * ux * 0.5) * (1 - uy * uy * 0.5) * (1 - uz * uz * 0.5);
-    pos.setXYZ(i, ux * s * puff, uy * s * puff, uz * s * puff);
-  }
-  g.computeVertexNormals();
-  return g.toNonIndexed();
-}
-
-const basePillow = makePillowCell();
+const FACES: { n: Vec3; o: Vec3; u: Vec3; v: Vec3 }[] = [
+  { n: [1, 0, 0], o: [1, 0, 0], u: [0, 1, 0], v: [0, 0, 1] },
+  { n: [-1, 0, 0], o: [0, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
+  { n: [0, 1, 0], o: [0, 1, 0], u: [0, 0, 1], v: [1, 0, 0] },
+  { n: [0, -1, 0], o: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1] },
+  { n: [0, 0, 1], o: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },
+  { n: [0, 0, -1], o: [0, 0, 0], u: [0, 1, 0], v: [1, 0, 0] },
+];
 
 /**
- * Fuses the cells of a 3D piece into one connected plush cushion: plump pillow lobes per cell
- * joined by slightly pinched soft bridges so seams read like stitched stuffed-toy compartments.
+ * Builds ONE continuous stuffed-felt pillow shell for a 3D polycube:
+ * 1. Extracts only exposed outer faces as a single watertight subdivided mesh.
+ * 2. Applies volume-preserving Taubin smoothing to round corners and fillet inner elbows.
+ * 3. Presses shallow quilted stitch seams along internal cell boundaries and puffs cell centers.
  */
 function blobGeometry(cells: Vec3[]) {
   const mx = Math.min(...cells.map((c) => c[0]));
@@ -338,25 +335,165 @@ function blobGeometry(cells: Vec3[]) {
   const key = rel.map((c) => c.join(',')).sort().join(';');
   let geo = geometryCache.get(key);
   if (geo) return geo;
+
   const has = new Set(rel.map((c) => c.join(',')));
-  const at = (c: Vec3, o: Vec3) => has.has(`${c[0] + o[0]},${c[1] + o[1]},${c[2] + o[2]}`);
-  const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const parts: THREE.BufferGeometry[] = [];
-  for (const c of rel) {
-    parts.push(basePillow.clone().translate(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5));
-    axes.forEach((a, i) => {
-      if (!at(c, a)) return;
-      const size: Vec3 = [0.76, 0.76, 0.76];
-      size[i] = 0.88;
-      const bridge = new RoundedBoxGeometry(...size, 5, R * 0.85)
-        .translate(c[0] + a[0] / 2 + 0.5, c[1] + a[1] / 2 + 0.5, c[2] + a[2] / 2 + 0.5);
-      parts.push(bridge);
-    });
+  const at = (x: number, y: number, z: number) => has.has(`${x},${y},${z}`);
+  const SUB = 8;
+
+  const vertMap = new Map<string, number>();
+  const px: number[] = [];
+  const py: number[] = [];
+  const pz: number[] = [];
+  const seamArr: number[] = [];
+  const puffArr: number[] = [];
+  const adj: Set<number>[] = [];
+  const indices: number[] = [];
+
+  const getVert = (gx: number, gy: number, gz: number) => {
+    const k = `${gx},${gy},${gz}`;
+    let id = vertMap.get(k);
+    if (id === undefined) {
+      id = px.length;
+      vertMap.set(k, id);
+      px.push(gx / SUB);
+      py.push(gy / SUB);
+      pz.push(gz / SUB);
+      seamArr.push(0);
+      puffArr.push(0);
+      adj.push(new Set());
+    }
+    return id;
+  };
+
+  const addEdge = (a: number, b: number) => {
+    adj[a].add(b);
+    adj[b].add(a);
+  };
+
+  for (const [cx, cy, cz] of rel) {
+    for (const { n, o, u, v } of FACES) {
+      if (at(cx + n[0], cy + n[1], cz + n[2])) continue;
+      // Check which edges of this exposed face border a coplanar neighbor cell (quilted stitch seam).
+      const seamU0 = at(cx - u[0], cy - u[1], cz - u[2]) && !at(cx - u[0] + n[0], cy - u[1] + n[1], cz - u[2] + n[2]);
+      const seamU1 = at(cx + u[0], cy + u[1], cz + u[2]) && !at(cx + u[0] + n[0], cy + u[1] + n[1], cz + u[2] + n[2]);
+      const seamV0 = at(cx - v[0], cy - v[1], cz - v[2]) && !at(cx - v[0] + n[0], cy - v[1] + n[1], cz - v[2] + n[2]);
+      const seamV1 = at(cx + v[0], cy + v[1], cz + v[2]) && !at(cx + v[0] + n[0], cy + v[1] + n[1], cz + v[2] + n[2]);
+
+      const gridIds: number[][] = [];
+      for (let i = 0; i <= SUB; i++) {
+        const row: number[] = [];
+        const s = i / SUB;
+        for (let j = 0; j <= SUB; j++) {
+          const t = j / SUB;
+          const gx = (cx + o[0]) * SUB + i * u[0] + j * v[0];
+          const gy = (cy + o[1]) * SUB + i * u[1] + j * v[1];
+          const gz = (cz + o[2]) * SUB + i * u[2] + j * v[2];
+          const id = getVert(gx, gy, gz);
+          row.push(id);
+
+          // Distance to nearest quilted stitch seam on this face.
+          let d = 1;
+          if (seamU0) d = Math.min(d, s);
+          if (seamU1) d = Math.min(d, 1 - s);
+          if (seamV0) d = Math.min(d, t);
+          if (seamV1) d = Math.min(d, 1 - t);
+          if (d < 0.16) {
+            const w = (1 - d / 0.16) ** 2;
+            if (w > seamArr[id]) seamArr[id] = w;
+          }
+          // Gentle pillow dome in the middle of each cell face.
+          const dome = Math.sin(Math.PI * s) * Math.sin(Math.PI * t);
+          if (dome > puffArr[id]) puffArr[id] = dome;
+        }
+        gridIds.push(row);
+      }
+
+      for (let i = 0; i < SUB; i++) {
+        for (let j = 0; j < SUB; j++) {
+          const a = gridIds[i][j];
+          const b = gridIds[i + 1][j];
+          const c = gridIds[i + 1][j + 1];
+          const d = gridIds[i][j + 1];
+          indices.push(a, b, c, a, c, d);
+          addEdge(a, b);
+          addEdge(b, c);
+          addEdge(c, d);
+          addEdge(d, a);
+        }
+      }
+    }
   }
+
+  const count = px.length;
+  const tx = new Float32Array(count);
+  const ty = new Float32Array(count);
+  const tz = new Float32Array(count);
+
+  // Volume-preserving Taubin smoothing: rounds outer corners & fillets inner elbows into one plush pillow.
+  const smoothStep = (factor: number) => {
+    for (let i = 0; i < count; i++) {
+      const nb = adj[i];
+      let sx = 0, sy = 0, sz = 0;
+      for (const j of nb) {
+        sx += px[j];
+        sy += py[j];
+        sz += pz[j];
+      }
+      const inv = 1 / nb.size;
+      tx[i] = px[i] + factor * (sx * inv - px[i]);
+      ty[i] = py[i] + factor * (sy * inv - py[i]);
+      tz[i] = pz[i] + factor * (sz * inv - pz[i]);
+    }
+    for (let i = 0; i < count; i++) {
+      px[i] = tx[i];
+      py[i] = ty[i];
+      pz[i] = tz[i];
+    }
+  };
+
+  for (let pass = 0; pass < 10; pass++) {
+    smoothStep(0.52);
+    smoothStep(-0.495);
+  }
+
+  // Slight shrink to leave a cozy hairline between separate resting pieces, centered horizontally.
   const ex = Math.max(...rel.map((c) => c[0])) + 1;
+  const ey = Math.max(...rel.map((c) => c[1])) + 1;
   const ez = Math.max(...rel.map((c) => c[2])) + 1;
-  geo = mergeGeometries(parts)!.translate(-ex / 2, 0, -ez / 2);
-  parts.forEach((g) => g.dispose());
+  const posArr = new Float32Array(count * 3);
+  const uvArr = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = (px[i] - ex / 2) * 0.97;
+    const y = (py[i] - ey / 2) * 0.97 + ey / 2;
+    const z = (pz[i] - ez / 2) * 0.97;
+    posArr[i * 3] = x;
+    posArr[i * 3 + 1] = y;
+    posArr[i * 3 + 2] = z;
+    // Continuous diagonal UVs so candy-cane stripes flow smoothly across the entire pillow.
+    uvArr[i * 2] = (px[i] + pz[i]) * 0.65;
+    uvArr[i * 2 + 1] = (py[i] + pz[i] * 0.35) * 0.65;
+  }
+
+  geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  geo.setAttribute('aSeam', new THREE.Float32BufferAttribute(seamArr, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  // Indent quilted stitch seams & gently puff each cell's stuffed center + tiny hand-sewn wobble.
+  const norm = geo.attributes.normal;
+  for (let i = 0; i < count; i++) {
+    const x = posArr[i * 3], y = posArr[i * 3 + 1], z = posArr[i * 3 + 2];
+    const wobble = 0.009 * Math.sin(x * 7.3 + y * 5.1) * Math.cos(z * 6.7 - y * 4.3);
+    const disp = puffArr[i] * 0.028 - seamArr[i] * 0.044 + wobble;
+    posArr[i * 3] = x + norm.getX(i) * disp;
+    posArr[i * 3 + 1] = y + norm.getY(i) * disp;
+    posArr[i * 3 + 2] = z + norm.getZ(i) * disp;
+  }
+  geo.attributes.position.needsUpdate = true;
+  geo.computeVertexNormals();
+
   geometryCache.set(key, geo);
   return geo;
 }
