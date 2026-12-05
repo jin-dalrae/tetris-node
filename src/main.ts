@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Board, D, H, HS, idx, W } from './game';
-import { buildScript, Color, type Step } from './script';
+import { D, H, ORIENTATIONS, W } from './game';
+import { Color } from './script';
 
 const params = new URLSearchParams(location.search);
 const INTERVAL = Number(params.get('interval') ?? 5);
@@ -23,8 +24,9 @@ function rand() {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-const GRAVITY = 7.5; // cells / s^2
-const SPAWN_Y = H + 6;
+const GRAVITY = 10.5;
+const SPAWN_Y = H + 3.6;
+const FIXED_DT = 1 / 60;
 
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -288,22 +290,20 @@ function burst(x: number, y: number, z: number, count: number, spread: number) {
   }
 }
 
-// ---------- cushions ----------
+// ---------- cushions (free-spinning 3D rigid-body pile) ----------
 type Vec3 = [number, number, number];
-interface Spring { t0: number; amp: number; delay: number; sink: number }
-/** One connected cushion: a piece, or what is left of it after a plane clear. */
+interface Spring { t0: number; amp: number }
 interface Blob {
   mesh: THREE.Mesh;
+  body: CANNON.Body;
   color: number;
-  cells: Vec3[];
   phase: number;
+  spawnedAt: number;
   springs: Spring[];
-  bounce?: { t0: number; v0: number };
-  fall?: { drop: number; t0: number; dur: number };
   pop?: { t0: number };
 }
 
-const geometryCache = new Map<string, THREE.BufferGeometry>();
+const geometryCache = new Map<string, { geo: THREE.BufferGeometry; com: Vec3 }>();
 
 const FACES: { n: Vec3; o: Vec3; u: Vec3; v: Vec3 }[] = [
   { n: [1, 0, 0], o: [1, 0, 0], u: [0, 1, 0], v: [0, 0, 1] },
@@ -315,19 +315,17 @@ const FACES: { n: Vec3; o: Vec3; u: Vec3; v: Vec3 }[] = [
 ];
 
 /**
- * Builds ONE smooth, continuous stuffed-felt pillow shell for a 3D polycube:
- * 1. Extracts only exposed outer faces as a single watertight subdivided mesh.
- * 2. Applies volume-preserving Taubin smoothing to round corners and fillet inner elbows.
- * 3. Insets the surface uniformly along normals so neighboring cushions have clear breathing space.
+ * Builds ONE smooth, continuous stuffed-felt pillow shell for a 3D polycube,
+ * centered at its exact center of mass so Three.js and Cannon-es align 1:1.
  */
-function blobGeometry(cells: Vec3[]) {
+function blobGeometry(cells: readonly (readonly [number, number, number])[]) {
   const mx = Math.min(...cells.map((c) => c[0]));
   const my = Math.min(...cells.map((c) => c[1]));
   const mz = Math.min(...cells.map((c) => c[2]));
   const rel = cells.map(([x, y, z]) => [x - mx, y - my, z - mz] as Vec3);
   const key = rel.map((c) => c.join(',')).sort().join(';');
-  let geo = geometryCache.get(key);
-  if (geo) return geo;
+  const cached = geometryCache.get(key);
+  if (cached) return cached;
 
   const has = new Set(rel.map((c) => c.join(',')));
   const at = (x: number, y: number, z: number) => has.has(`${x},${y},${z}`);
@@ -395,7 +393,6 @@ function blobGeometry(cells: Vec3[]) {
   const ty = new Float32Array(count);
   const tz = new Float32Array(count);
 
-  // Volume-preserving Taubin smoothing: rounds outer corners & fillets inner elbows into one plush pillow.
   const smoothStep = (factor: number) => {
     for (let i = 0; i < count; i++) {
       const nb = adj[i];
@@ -417,27 +414,33 @@ function blobGeometry(cells: Vec3[]) {
     }
   };
 
-  // Pure Laplacian smoothing rounds every corner into a plump pillow AND naturally creates
-  // clean breathing space between separate cushions without pinching inner elbows.
   for (let pass = 0; pass < 16; pass++) {
     smoothStep(0.52);
   }
 
-  const ex = Math.max(...rel.map((c) => c[0])) + 1;
-  const ez = Math.max(...rel.map((c) => c[2])) + 1;
+  let comX = 0, comY = 0, comZ = 0;
+  for (const [cx, cy, cz] of rel) {
+    comX += cx + 0.5;
+    comY += cy + 0.5;
+    comZ += cz + 0.5;
+  }
+  comX /= rel.length;
+  comY /= rel.length;
+  comZ /= rel.length;
+  const com: Vec3 = [comX, comY, comZ];
+
   const posArr = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    posArr[i * 3] = px[i] - ex / 2;
-    posArr[i * 3 + 1] = py[i];
-    posArr[i * 3 + 2] = pz[i] - ez / 2;
+    posArr[i * 3] = px[i] - comX;
+    posArr[i * 3 + 1] = py[i] - comY;
+    posArr[i * 3 + 2] = pz[i] - comZ;
   }
 
-  geo = new THREE.BufferGeometry();
+  const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  // Gentle organic hand-stuffed wobble only (no inward normal inset).
   const norm = geo.attributes.normal;
   for (let i = 0; i < count; i++) {
     const x = posArr[i * 3], y = posArr[i * 3 + 1], z = posArr[i * 3 + 2];
@@ -449,120 +452,113 @@ function blobGeometry(cells: Vec3[]) {
   geo.attributes.position.needsUpdate = true;
   geo.computeVertexNormals();
 
-  geometryCache.set(key, geo);
-  return geo;
+  const entry = { geo, com };
+  geometryCache.set(key, entry);
+  return entry;
 }
 
-const board = new Board();
+// ---------- physics world (10×10 open-top cube) ----------
+const world = new CANNON.World({
+  gravity: new CANNON.Vec3(0, -GRAVITY, 0),
+  allowSleep: true,
+});
+world.broadphase = new CANNON.SAPBroadphase(world);
+(world.solver as CANNON.GSSolver).iterations = 8;
+
+const wallMat = new CANNON.Material('wall');
+const cushionMat = new CANNON.Material('cushion');
+world.addContactMaterial(new CANNON.ContactMaterial(cushionMat, cushionMat, { friction: 0.38, restitution: 0.46 }));
+world.addContactMaterial(new CANNON.ContactMaterial(cushionMat, wallMat, { friction: 0.42, restitution: 0.44 }));
+
+function addPlane(pos: [number, number, number], euler: [number, number, number]) {
+  const b = new CANNON.Body({ mass: 0, material: wallMat, shape: new CANNON.Plane() });
+  b.position.set(...pos);
+  b.quaternion.setFromEuler(...euler);
+  world.addBody(b);
+}
+addPlane([0, 0, 0], [-Math.PI / 2, 0, 0]);       // floor
+addPlane([-W / 2, 0, 0], [0, Math.PI / 2, 0]);    // left wall
+addPlane([W / 2, 0, 0], [0, -Math.PI / 2, 0]);    // right wall
+addPlane([0, 0, -D / 2], [0, 0, 0]);              // back wall
+addPlane([0, 0, D / 2], [0, Math.PI, 0]);         // front wall
+
+// Pool of true 3D shapes & Christmas palette.
+const SHAPE_POOL: (readonly (readonly [number, number, number])[])[] = [
+  ORIENTATIONS[0][0], ORIENTATIONS[1][0], ORIENTATIONS[2][0], ORIENTATIONS[3][0],
+  ORIENTATIONS[4][0], ORIENTATIONS[5][0], ORIENTATIONS[6][0], ORIENTATIONS[7][0],
+  ORIENTATIONS[0][0], ORIENTATIONS[1][0], ORIENTATIONS[2][0], ORIENTATIONS[5][0],
+  ORIENTATIONS[8][0], ORIENTATIONS[9][0], ORIENTATIONS[10][0], ORIENTATIONS[11][0],
+];
+const PALETTE = [Color.Red, Color.Green, Color.Gold, Color.Candy, Color.Ice, Color.Berry, Color.Cream, Color.Pine];
+
 let blobs: Blob[] = [];
-let grid: (Blob | null)[] = [];
 const popping: Blob[] = [];
 
-function rebuildGrid() {
-  grid = new Array(W * HS * D).fill(null);
-  for (const b of blobs) for (const [x, y, z] of b.cells) grid[idx(x, y, z)] = b;
+type Phase = 'play' | 'over';
+let phase: Phase = 'play';
+let simTime = 0;
+let nextSpawn = 0.5;
+let overAt = 0;
+let spawned = 0;
+let lastColor = -1;
+
+/** Uniform random unit quaternion (Shoemake) using our seeded RNG. */
+function randomQuat() {
+  const u1 = rand(), u2 = rand() * Math.PI * 2, u3 = rand() * Math.PI * 2;
+  const s1 = Math.sqrt(1 - u1), s2 = Math.sqrt(u1);
+  return new CANNON.Quaternion(s1 * Math.sin(u2), s1 * Math.cos(u2), s2 * Math.sin(u3), s2 * Math.cos(u3));
 }
 
-function newBlob(color: number, cells: Vec3[], phase = rand() * 6.28, springs: Spring[] = []): Blob {
-  const mesh = new THREE.Mesh(blobGeometry(cells), MATERIALS[color]);
+function spawnCushion(t: number) {
+  const cells = SHAPE_POOL[Math.floor(rand() * SHAPE_POOL.length)];
+  let color = PALETTE[Math.floor(rand() * PALETTE.length)];
+  if (color === lastColor) color = PALETTE[(PALETTE.indexOf(color) + 1) % PALETTE.length];
+  lastColor = color;
+
+  const { geo, com } = blobGeometry(cells);
+  const mesh = new THREE.Mesh(geo, MATERIALS[color]);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   scene.add(mesh);
-  const b: Blob = { mesh, color, cells, phase, springs: springs.slice() };
-  placeBlob(b, 0);
-  return b;
+
+  const body = new CANNON.Body({
+    mass: cells.length * 0.65,
+    material: cushionMat,
+    linearDamping: 0.08,
+    angularDamping: 0.14,
+    sleepSpeedLimit: 0.16,
+    sleepTimeLimit: 1.2,
+  });
+  const half = new CANNON.Vec3(0.42, 0.42, 0.42);
+  for (const [cx, cy, cz] of cells) {
+    body.addShape(new CANNON.Box(half), new CANNON.Vec3(cx + 0.5 - com[0], cy + 0.5 - com[1], cz + 0.5 - com[2]));
+  }
+  body.position.set((rand() - 0.5) * (W - 3.0), SPAWN_Y, (rand() - 0.5) * (D - 3.0));
+  body.quaternion.copy(randomQuat());
+  body.velocity.set((rand() - 0.5) * 1.1, -0.8, (rand() - 0.5) * 1.1);
+  body.angularVelocity.set((rand() - 0.5) * 4.8, (rand() - 0.5) * 4.8, (rand() - 0.5) * 4.8);
+
+  const b: Blob = { mesh, body, color, phase: rand() * 6.28, spawnedAt: t, springs: [] };
+  body.addEventListener('collide', (ev: { contact: CANNON.ContactEquation }) => {
+    const impact = Math.abs(ev.contact.getImpactVelocityAlongNormal());
+    if (impact > 1.6 && b.springs.length < 3) {
+      b.springs.push({ t0: simTime, amp: Math.min(0.16, impact * 0.018) });
+    }
+  });
+
+  world.addBody(body);
+  blobs.push(b);
+  spawned++;
 }
 
-function placeBlob(b: Blob, yOffset: number) {
-  const mx = Math.min(...b.cells.map((c) => c[0]));
-  const my = Math.min(...b.cells.map((c) => c[1]));
-  const mz = Math.min(...b.cells.map((c) => c[2]));
-  const ex = Math.max(...b.cells.map((c) => c[0])) + 1 - mx;
-  const ez = Math.max(...b.cells.map((c) => c[2])) + 1 - mz;
-  b.mesh.position.set(mx + ex / 2 - W / 2, my + yOffset, mz + ez / 2 - D / 2);
-}
-
-/** Damped spring: starts by compressing, overshoots once or twice, settles. */
 function springValue(s: Spring, t: number) {
-  const e = t - s.t0 - s.delay;
+  const e = t - s.t0;
   if (e <= 0) return 0;
-  return -s.amp * Math.exp(-4.2 * e) * Math.sin(11 * e);
-}
-
-/**
- * Multi-jump damped cushion bounce: bounces several times with gravity and shrinking amplitude,
- * squashing on each impact and stretching slightly at launch before settling into its hole.
- */
-function bounceState(t0: number, vInit: number, t: number): { y: number; squash: number; done: boolean } {
-  let e = t - t0;
-  if (e <= 0) return { y: 0, squash: 0, done: false };
-  const BOUNCE_G = GRAVITY * 1.45;
-  const RESTITUTION = 0.56;
-  let v = vInit;
-  for (let hop = 0; hop < 4; hop++) {
-    // Brief cushiony squash contact at the start of each bounce.
-    const squashDur = 0.09 * Math.pow(0.85, hop);
-    if (e < squashDur) {
-      const p = e / squashDur;
-      const amp = Math.min(0.28, v * 0.045);
-      return { y: 0, squash: -amp * Math.sin(Math.PI * p), done: false };
-    }
-    e -= squashDur;
-    const airDur = (2 * v) / BOUNCE_G;
-    if (e < airDur) {
-      const y = v * e - 0.5 * BOUNCE_G * e * e;
-      const stretch = Math.min(0.12, v * 0.018) * Math.sin((e / airDur) * Math.PI);
-      return { y, squash: stretch, done: false };
-    }
-    e -= airDur;
-    v *= RESTITUTION;
-  }
-  // Final soft damped settle into the hole.
-  if (e < 0.7) {
-    return { y: 0, squash: -0.1 * Math.exp(-5.5 * e) * Math.sin(14 * e), done: false };
-  }
-  return { y: 0, squash: 0, done: true };
-}
-
-function updateBlob(b: Blob, t: number) {
-  let offset = 0;
-  let d = 0;
-  if (b.fall) {
-    const e = (t - b.fall.t0) / b.fall.dur;
-    if (e >= 1) {
-      const { drop, t0: f0, dur } = b.fall;
-      b.fall = undefined;
-      b.bounce = { t0: f0 + dur, v0: Math.min(4.2, 2.2 + drop * 0.6) };
-    } else if (e > 0) offset = b.fall.drop * (1 - e * e);
-    else offset = b.fall.drop;
-  }
-  if (b.bounce) {
-    const st = bounceState(b.bounce.t0, b.bounce.v0, t);
-    offset += st.y;
-    d += st.squash;
-    if (st.done) b.bounce = undefined;
-  }
-  let sink = 0;
-  b.springs = b.springs.filter((s) => t - s.t0 - s.delay < 2);
-  for (const s of b.springs) {
-    const v = springValue(s, t);
-    d += v;
-    sink += v * s.sink;
-  }
-  const breathe = 1 + 0.012 * Math.sin(t * 1.6 + b.phase);
-  let sy = (1 + d) * breathe;
-  let sxz = (1 - d * 0.5) * breathe;
-  if (b.pop && t >= b.pop.t0) {
-    const e = (t - b.pop.t0) / 0.7;
-    const s = e < 0.3 ? 1 + 0.3 * Math.sin((e / 0.3) * Math.PI * 0.5) : 1.3 * Math.max(0, 1 - (e - 0.3) / 0.7) ** 2;
-    sy = sxz = Math.max(0, s);
-    (b.mesh.material as THREE.MeshPhysicalMaterial).emissiveIntensity = Math.max(0, 1 - Math.abs(e - 0.3) * 2) * 1.6;
-  }
-  placeBlob(b, offset + sink);
-  b.mesh.scale.set(sxz, sy, sxz);
+  return -s.amp * Math.exp(-5.0 * e) * Math.sin(13 * e);
 }
 
 function popBlob(b: Blob, t: number, delay = 0) {
+  world.removeBody(b.body);
   const m = (b.mesh.material as THREE.MeshPhysicalMaterial).clone();
   m.emissive.set('#fff1c9');
   m.emissiveIntensity = 0;
@@ -571,153 +567,72 @@ function popBlob(b: Blob, t: number, delay = 0) {
   popping.push(b);
 }
 
-function components(cells: Vec3[]): Vec3[][] {
-  const left = new Map(cells.map((c) => [c.join(','), c]));
-  const out: Vec3[][] = [];
-  for (const start of cells) {
-    if (!left.delete(start.join(','))) continue;
-    const comp = [start];
-    for (let i = 0; i < comp.length; i++)
-      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-        const k = `${comp[i][0] + dx},${comp[i][1] + dy},${comp[i][2] + dz}`;
-        const n = left.get(k);
-        if (n) {
-          left.delete(k);
-          comp.push(n);
-        }
-      }
-    out.push(comp);
-  }
-  return out;
-}
-
-/** Removes full planes: their cells pop, cut pieces split, and everything above drops. */
-function clearPlanes(full: number[], t: number | null) {
-  const tClear = (t ?? 0) + 0.45;
-  const next: Blob[] = [];
-  for (const b of blobs) {
-    const cut = b.cells.filter((c) => full.includes(c[1]));
-    let parts = [b];
-    if (cut.length) {
-      scene.remove(b.mesh);
-      if (t !== null)
-        for (const c of cut) popBlob(newBlob(b.color, [c], b.phase, b.springs), tClear, Math.hypot(c[0] - 4.5, c[2] - 4.5) * 0.03);
-      parts = components(b.cells.filter((c) => !full.includes(c[1]))).map((cells) =>
-        newBlob(b.color, cells, b.phase, b.springs),
-      );
-    }
-    for (const p of parts) {
-      const drop = full.filter((y) => y < p.cells[0][1]).length;
-      if (drop) {
-        p.cells = p.cells.map(([x, y, z]) => [x, y - drop, z]);
-        if (t !== null) p.fall = { drop, t0: tClear + 0.55, dur: Math.sqrt((2 * drop) / GRAVITY) };
-      }
-      next.push(p);
-    }
-  }
-  blobs = next;
-  rebuildGrid();
-  board.removePlanes(full);
-}
-
-// ---------- the run ----------
-const script = buildScript();
-type Phase = 'play' | 'over';
-let phase: Phase = 'play';
-let stepIndex = 0;
-let nextSpawn = 0.6;
-let overAt = 0;
-
-interface Falling { step: Step; blob: Blob; t0: number; v0: number }
-/** In spawn order; pieces land in that order so plane clears match the script. */
-const falling: Falling[] = [];
-
-const stepCells = (s: Step) => s.shape.map(([cx, cy, cz]) => [s.x + cx, s.y + cy, s.z + cz] as Vec3);
-
-function spawn(t: number) {
-  const step = script[stepIndex++];
-  const blob = newBlob(step.color, stepCells(step));
-  placeBlob(blob, SPAWN_Y - step.y);
-  falling.push({ step, blob, t0: t, v0: 0.6 });
-}
-
-function updateFalling(t: number) {
-  for (const f of [...falling]) {
-    const { step, blob, t0, v0 } = f;
-    const e = t - t0;
-    const drop = v0 * e + 0.5 * GRAVITY * e * e;
-    const y = Math.max(step.y, SPAWN_Y - drop);
-    const speed = v0 + GRAVITY * e;
-    const stretch = Math.min(0.08, speed * 0.005);
-    placeBlob(blob, y - step.y);
-    blob.mesh.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
-    if (y <= step.y && f === falling[0]) {
-      // Exact touchdown time, so every window lands on the same instant whatever its frame rate.
-      const hit = (-v0 + Math.sqrt(v0 * v0 + 2 * GRAVITY * (SPAWN_Y - step.y))) / GRAVITY;
-      land(t0 + hit, v0 + GRAVITY * hit);
-    }
-  }
-}
-
-function land(t: number, speed: number) {
-  const { step, blob } = falling.shift()!;
-  const amp = Math.min(0.3, 0.08 + speed * 0.016);
-  board.place(step.shape, step.x, step.y, step.z, step.color);
-  // The impact travels down into the cushions underneath and fades with depth.
-  const hit = new Map<Blob, number>();
-  for (const [x, y, z] of blob.cells)
-    for (let yy = y - 1, depth = 1; yy >= 0; yy--) {
-      const below = grid[idx(x, yy, z)];
-      if (!below) break;
-      if (below === blob) continue;
-      if (!hit.has(below) || hit.get(below)! > depth) hit.set(below, depth);
-      if (yy > 0 && grid[idx(x, yy - 1, z)] !== below) depth++;
-    }
-  for (const [b, depth] of hit) b.springs.push({ t0: t, amp: amp * 0.65 ** depth, delay: depth * 0.04, sink: 0.4 });
-  // Playful multi-jump damped bounce before settling snugly into its hole.
-  blob.bounce = { t0: t, v0: Math.min(6.4, speed * 0.48) };
-  blobs.push(blob);
-  rebuildGrid();
-
-  const full = board.fullPlanes();
-  if (full.length) {
-    for (const y of full) burst(0, y + 0.5, 0, 260, 10);
-    clearPlanes(full, t);
-  }
-
-  if (Math.max(...board.heights()) > H) {
-    phase = 'over';
-    overAt = t + 4;
-  }
-}
-
 function restart(t: number) {
-  for (const b of blobs) popBlob(b, t, (HS - Math.max(...b.cells.map((c) => c[1]))) * 0.12 + rand() * 0.25);
+  for (const b of blobs) popBlob(b, t, Math.max(0, (H + 2 - b.body.position.y) * 0.1) + rand() * 0.25);
   for (let y = 0; y < H + 2; y += 2) burst(0, y, 0, 70, 9);
   blobs = [];
-  rebuildGrid();
-  board.clear();
-  stepIndex = 0;
+  spawned = 0;
   phase = 'play';
-  nextSpawn = t + 3.5;
+  nextSpawn = t + 3.0;
 }
 
 function reset(t: number) {
-  for (const f of falling.splice(0)) scene.remove(f.blob.mesh);
   restart(t);
 }
 
-/** Jumps ahead in the run by placing the first steps instantly. */
-function skipTo(n: number) {
-  rebuildGrid();
-  for (stepIndex = 0; stepIndex < Math.min(n, script.length - 1); stepIndex++) {
-    const step = script[stepIndex];
-    board.place(step.shape, step.x, step.y, step.z, step.color);
-    blobs.push(newBlob(step.color, stepCells(step)));
-    const full = board.fullPlanes();
-    if (full.length) clearPlanes(full, null);
+function stepSim(spawnInterval = INTERVAL) {
+  simTime += FIXED_DT;
+  if (phase === 'play' && simTime >= nextSpawn) {
+    spawnCushion(simTime);
+    nextSpawn += spawnInterval;
   }
-  rebuildGrid();
+  world.step(FIXED_DT);
+  if (phase === 'play' && spawned >= 30) {
+    let settledTop = 0;
+    for (const b of blobs) {
+      if (simTime - b.spawnedAt > 2.8 && b.body.velocity.lengthSquared() < 0.2) {
+        if (b.body.position.y > settledTop) settledTop = b.body.position.y;
+      }
+    }
+    if (settledTop > H - 0.15 || spawned >= 150) {
+      phase = 'over';
+      overAt = simTime + 4.0;
+    }
+  } else if (phase === 'over' && simTime >= overAt) {
+    restart(simTime);
+  }
+}
+
+function syncBlobMesh(b: Blob, t: number) {
+  b.mesh.position.set(b.body.position.x, b.body.position.y, b.body.position.z);
+  b.mesh.quaternion.set(b.body.quaternion.x, b.body.quaternion.y, b.body.quaternion.z, b.body.quaternion.w);
+  let d = 0;
+  b.springs = b.springs.filter((s) => t - s.t0 < 1.5);
+  for (const s of b.springs) d += springValue(s, t);
+  const breathe = 1 + 0.01 * Math.sin(t * 1.6 + b.phase);
+  let sy = (1 + d) * breathe;
+  let sxz = (1 - d * 0.5) * breathe;
+  if (b.pop && t >= b.pop.t0) {
+    const e = (t - b.pop.t0) / 0.7;
+    const s = e < 0.3 ? 1 + 0.3 * Math.sin((e / 0.3) * Math.PI * 0.5) : 1.3 * Math.max(0, 1 - (e - 0.3) / 0.7) ** 2;
+    sy = sxz = Math.max(0, s);
+    (b.mesh.material as THREE.MeshPhysicalMaterial).emissiveIntensity = Math.max(0, 1 - Math.abs(e - 0.3) * 2) * 1.6;
+  }
+  b.mesh.scale.set(sxz, sy, sxz);
+}
+
+/** Fast-forwards the physics pile when ?start=N is provided. */
+function skipTo(n: number) {
+  if (n <= 0) return;
+  const target = Math.min(n, 130);
+  while (spawned < target && phase === 'play') stepSim(0.65);
+  const settleUntil = simTime + 2.2;
+  while (simTime < settleUntil) {
+    simTime += FIXED_DT;
+    world.step(FIXED_DT);
+  }
+  nextSpawn = simTime + INTERVAL;
+  for (const b of blobs) syncBlobMesh(b, simTime);
 }
 skipTo(START);
 
@@ -773,27 +688,26 @@ addEventListener('keydown', (e) => {
 });
 
 const clock = new THREE.Clock();
-let gameTime = 0;
+let gameTime = simTime;
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (EPOCH !== null) gameTime = Math.max(0, ((Date.now() - EPOCH) / 1000) * SPEED);
+  if (EPOCH !== null) gameTime = Math.max(simTime, ((Date.now() - EPOCH) / 1000) * SPEED);
   else if (!paused) gameTime += dt * SPEED;
   const t = gameTime;
 
   if (!paused) {
-    while (phase === 'play' && t >= nextSpawn && stepIndex < script.length) {
-      spawn(nextSpawn);
-      nextSpawn += INTERVAL;
+    let steps = 0;
+    while (simTime + FIXED_DT <= t && steps < 60) {
+      stepSim();
+      steps++;
     }
-    updateFalling(t);
-    if (phase === 'over' && t >= overAt) restart(overAt);
 
-    for (const b of blobs) updateBlob(b, t);
+    for (const b of blobs) syncBlobMesh(b, simTime);
     for (let i = popping.length - 1; i >= 0; i--) {
       const b = popping[i];
-      updateBlob(b, t);
-      if (t - b.pop!.t0 > 0.7) {
+      syncBlobMesh(b, simTime);
+      if (simTime - b.pop!.t0 > 0.7) {
         scene.remove(b.mesh);
         (b.mesh.material as THREE.Material).dispose();
         popping.splice(i, 1);

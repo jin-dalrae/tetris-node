@@ -11,8 +11,8 @@
       <p class="eyebrow">NODE · Track 1 · Generative Art · LED cube</p>
       <h1>Cushion Tetris 3D</h1>
       <p class="lede">
-        A Christmas game of 3D Tetris that plays itself on the four faces of a suspended LED cube.
-        Soft, bubbly cushions fall from the sky, settle into a 10&nbsp;×&nbsp;10 well and stack into a tree.
+        Soft, stuffed-felt 3D cushions tumble from the sky, spin freely, bounce off each other,
+        and pile up organically inside a 10&nbsp;×&nbsp;10&nbsp;×&nbsp;10 well on the four faces of a suspended LED cube.
       </p>
       <div class="launch">
         <button id="open-four" class="primary">Open 4 LED windows</button>
@@ -37,31 +37,30 @@
       <article>
         <h2>The piece</h2>
         <p>
-          Every block is one connected cushion: four soft cells fused into a single puffy shape, in red, gold,
-          holly and pine greens, ice blue, silver and candy-cane stripes, under falling snow and a string of fairy lights.
+          Every cushion is one smooth, continuous stuffed-felt 3D shape in warm Christmas tones — red, gold,
+          holly and pine greens, ice blue, berry, cream and candy-cane stripes — under falling snow.
         </p>
         <p>
-          Each face of the cube looks straight into the well with no perspective, so the four sides show the same
-          stack from the front, right, back and left. Depth fog, soft shadows and a faint back-wall grid keep it reading as 3D.
+          Each face of the cube looks straight into the well with no perspective, so the four sides show the exact same
+          tumbling pile from the front, right, back and left. Depth fog and soft shadows keep it reading as 3D.
         </p>
       </article>
       <article>
-        <h2>The rules</h2>
+        <h2>The physics</h2>
         <ul>
-          <li>A 10 × 10 well, 10 cells high. No score, no player.</li>
-          <li>A cushion drops every 5 seconds and falls with gravity.</li>
-          <li>Landings are damped: the cushion squashes, wobbles and settles, and the bounce travels into the cushions below.</li>
-          <li>When a whole horizontal plane is full, it pops, and everything above falls down to fill the gap.</li>
-          <li>When the stack breaks through the sky, the run is over and starts again from the first stage.</li>
+          <li>A 10 × 10 open-top cube, 10 units high. No grid constraint, no score.</li>
+          <li>A cushion drops every 5 seconds with random 3D spin and falls with gravity.</li>
+          <li>Cushions bounce off each other and the walls with damped hops, squashing on impact before settling into gaps.</li>
+          <li>When the pile reaches the sky, everything pops in a sparkle burst and starts over from an empty well.</li>
         </ul>
       </article>
       <article>
         <h2>The run</h2>
-        <p>One seeded-random run of 170 true 3D cushions plays in lockstep across all four cube faces, about 14 minutes long.</p>
+        <p>A deterministic 3D rigid-body simulation plays in lockstep across all four cube faces.</p>
         <ol>
-          <li><strong>Interlocking base.</strong> True 3D pieces drop in random order across the 10 × 10 floor while upper pieces land on top.</li>
-          <li><strong>Plane clear.</strong> When the bottom planes fill, they flash and pop, and the upper cushions fall down to the ground.</li>
-          <li><strong>Climb to the sky.</strong> 3D polycubes stack naturally across the full well until reaching the sky, then everything bursts and restarts.</li>
+          <li><strong>Free fall &amp; spin.</strong> True 3D plush shapes enter from above with random orientation and tumble downward.</li>
+          <li><strong>Organic pile-up.</strong> Cushions bounce, roll, and nestle into crevices across the full 10 × 10 well.</li>
+          <li><strong>Sky burst &amp; loop.</strong> Once settled cushions reach the top, the whole pile pops in snow sparkles and restarts.</li>
         </ol>
       </article>
       <article>
