@@ -11,6 +11,7 @@ const W = H * WALL_ASPECT; // ~35.294 units wide, 10 units high, 1 unit deep
 const INTERVAL = Number(params.get('interval') ?? 3);
 const SPEED = Number(params.get('speed') ?? 1);
 const START = Number(params.get('start') ?? 38); // half-stacked across the full 35-wide wall
+const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
 const EPOCH = params.has('epoch') ? Number(params.get('epoch')) : null;
 if (params.has('clean')) document.body.classList.add('clean');
 
@@ -146,27 +147,67 @@ function plushMaterial(
         float f2 = plushNoise(vPlushPos * 58.0);
         float f3 = plushNoise(vPlushPos * 130.0);
         float felt = f1 * 0.45 + f2 * 0.35 + f3 * 0.20;
-        float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.1);
-        gl_FragColor.rgb *= (0.91 + 0.18 * felt);
-        gl_FragColor.rgb += uFuzzColor * rim * (0.28 + 0.18 * f2);
-        gl_FragColor.rgb += diffuseColor.rgb * 0.07;
+        float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.3);
+        gl_FragColor.rgb *= (0.90 + 0.18 * felt);
+        gl_FragColor.rgb += uFuzzColor * rim * (0.20 + 0.14 * f2);
+        gl_FragColor.rgb += diffuseColor.rgb * 0.05;
         #include <dithering_fragment>
         `,
       );
   };
-  mat.customProgramCacheKey = () => `felt-wall-v1-${fuzzHex}-${opts.stripeHex ?? ''}`;
+  mat.customProgramCacheKey = () => `felt-wall-v2-${fuzzHex}-${opts.stripeHex ?? ''}`;
   return mat;
 }
 
+type Swatch = [string, string, string?];
+const PALETTES: Record<string, Record<number, Swatch>> = {
+  a: {
+    [Color.Red]: ['#a82438', '#f08a98'],
+    [Color.Gold]: ['#c99238', '#f5d491'],
+    [Color.Green]: ['#1f5c47', '#6bbf9d'],
+    [Color.Candy]: ['#ece0cc', '#fff6e8', '#9e2234'],
+    [Color.Ice]: ['#6b869e', '#b8d1e8'],
+    [Color.Berry]: ['#7a2e4d', '#cf7fa0'],
+    [Color.Cream]: ['#e6d9c3', '#fff6e8'],
+    [Color.Pine]: ['#184239', '#5a9e8f'],
+  },
+  b: {
+    [Color.Red]: ['#b84339', '#f09c92'],
+    [Color.Gold]: ['#c8963e', '#f5d698'],
+    [Color.Green]: ['#5c7a58', '#a8c7a3'],
+    [Color.Candy]: ['#f0e4ce', '#fff7e8', '#b04238'],
+    [Color.Ice]: ['#8f735b', '#d4baa3'],
+    [Color.Berry]: ['#8f4a5c', '#d998aa'],
+    [Color.Cream]: ['#efe3cc', '#fff8eb'],
+    [Color.Pine]: ['#3b5941', '#82a889'],
+  },
+  c: {
+    [Color.Red]: ['#9e1432', '#f26b88'],
+    [Color.Gold]: ['#c9962c', '#ffdd85'],
+    [Color.Green]: ['#0e6b4e', '#56cc9d'],
+    [Color.Candy]: ['#f2e6d0', '#fff7e8', '#9e1432'],
+    [Color.Ice]: ['#194a7a', '#6eb0eb'],
+    [Color.Berry]: ['#6b215c', '#c978b8'],
+    [Color.Cream]: ['#e8dcc2', '#fff7e3'],
+    [Color.Pine]: ['#0f4f5c', '#58b3c4'],
+  },
+  d: {
+    [Color.Red]: ['#c97b84', '#f7c8ce'],
+    [Color.Gold]: ['#e8cf94', '#fff2cf'],
+    [Color.Green]: ['#7da692', '#c4e6d5'],
+    [Color.Candy]: ['#f5eee4', '#ffffff', '#cc7e88'],
+    [Color.Ice]: ['#9ab8cf', '#d9ecfa'],
+    [Color.Berry]: ['#b58aa8', '#ebd0e2'],
+    [Color.Cream]: ['#f2ece1', '#ffffff'],
+    [Color.Pine]: ['#6a8f88', '#b5d9d2'],
+  },
+};
+
+const activePalette = PALETTES[PALETTE_NAME] ?? PALETTES.c;
 const MATERIALS: THREE.MeshPhysicalMaterial[] = [];
-MATERIALS[Color.Red] = plushMaterial('#e84558', '#ffb3bd');
-MATERIALS[Color.Gold] = plushMaterial('#f5bf56', '#fff0c4', { extra: { roughness: 0.78 } });
-MATERIALS[Color.Green] = plushMaterial('#38a875', '#a8f0c8');
-MATERIALS[Color.Candy] = plushMaterial('#fff4e8', '#ffe5e9', { stripeHex: '#e8485c' });
-MATERIALS[Color.Ice] = plushMaterial('#8bcce8', '#e3f7ff');
-MATERIALS[Color.Berry] = plushMaterial('#d96890', '#ffc4da');
-MATERIALS[Color.Cream] = plushMaterial('#fff3e4', '#ffffff');
-MATERIALS[Color.Pine] = plushMaterial('#2b7d6d', '#96e0cf');
+for (const [k, [col, fuzz, stripe]] of Object.entries(activePalette)) {
+  MATERIALS[Number(k)] = plushMaterial(col, fuzz, stripe ? { stripeHex: stripe } : {});
+}
 
 // ---------- set dressing ----------
 const floor = new THREE.Mesh(
