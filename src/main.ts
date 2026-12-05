@@ -54,18 +54,11 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
   return t;
 }
 
-scene.background = canvasTexture(4, 256, (g) => {
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#12162b');
-  grad.addColorStop(0.55, '#1d2444');
-  grad.addColorStop(1, '#232d4a');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 4, 256);
-});
+scene.background = new THREE.Color('#000000');
 
-// Depth cue for the flat views: the back of the well softens into twilight.
+// Depth cue for the flat views: the back of the well recedes into void black.
 const DIST = 30;
-scene.fog = new THREE.Fog('#1c2442', DIST - D / 2 - 0.5, DIST + D / 2 + 22);
+scene.fog = new THREE.Fog('#000000', DIST - D / 2 - 0.5, DIST + D / 2 + 22);
 
 scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.35));
 const key = new THREE.DirectionalLight('#fff0da', 1.85);
