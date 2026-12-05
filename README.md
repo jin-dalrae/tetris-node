@@ -22,17 +22,21 @@ Soft, stuffed-felt 3D polycube cushions tumble from the sky, spin freely in 3D, 
 
 ## Exhibition Surfaces & Launcher
 
-The front page (`index.html`) serves as the exhibition launcher:
+The front page (`index.html`) serves as the exhibition launcher for all 5 NODE surfaces:
 
 | Surface | Resolution | Aspect |
 | --- | --- | --- |
+| Entrance LED wall (`wall.html`) | 8640 × 2448 | 32:9 |
 | LED cube, side 1 (`front`) | 1280 × 1280 | 1:1 |
 | LED cube, side 2 (`right`) | 1280 × 1280 | 1:1 |
 | LED cube, side 3 (`back`) | 1280 × 1280 | 1:1 |
 | LED cube, side 4 (`left`) | 1280 × 1280 | 1:1 |
 
-- **Open 4 LED windows:** Launches `front`, `right`, `back`, and `left` at 1280 × 1280 with a shared `epoch` start timestamp so all four faces play in sync. Move each window onto its LED output and press `F` for fullscreen.
-- **Open one 5120 × 1280 strip:** Launches all four faces side by side in a single window for hardware cropping.
+![Entrance LED wall preview](assets/wall-preview.png)
+
+- **Open 4 LED cube windows:** Launches `front`, `right`, `back`, and `left` at 1280 × 1280 with a shared `epoch` start timestamp so all four faces play in sync. Move each window onto its LED output and press `F` for fullscreen.
+- **Open Entrance LED wall (8640 × 2448):** Launches `wall.html` — a 1-deep planar slice (35 × 10 × 1) that starts half-stacked across the full width, with cushions tumbling down and spinning left/right only (Z-axis rotation locked to the wall plane).
+- **Open one 5120 × 1280 strip:** Launches all four cube faces side by side in a single window for hardware cropping.
 
 ### URL Parameters (`side.html`)
 

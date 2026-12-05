@@ -34,6 +34,13 @@ document.getElementById('open-four')!.addEventListener('click', () => {
   warnIfShrunk(wins, PX, PX);
 });
 
+document.getElementById('open-wall')!.addEventListener('click', () => {
+  const win = openWindow(`wall.html?clean&epoch=${nextEpoch()}`, 'entrance-wall', 1728, 490, 0, 0);
+  statusEl.textContent = win
+    ? 'Entrance LED wall open (1-deep planar cushions, half-stacked). Move onto the 8640 × 2448 wall output and press F for fullscreen.'
+    : 'The window was blocked. Allow pop-ups for this page, then try again.';
+});
+
 document.getElementById('open-strip')!.addEventListener('click', () => {
   const win = openWindow(sideUrl((runEpoch = nextEpoch())), 'cube-strip', PX * SIDES.length, PX, 0);
   statusEl.textContent = win

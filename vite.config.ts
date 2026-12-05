@@ -4,7 +4,11 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   build: {
     rollupOptions: {
-      input: { index: resolve(__dirname, 'index.html'), side: resolve(__dirname, 'side.html') },
+      input: {
+        index: resolve(__dirname, 'index.html'),
+        side: resolve(__dirname, 'side.html'),
+        wall: resolve(__dirname, 'wall.html'),
+      },
     },
   },
 });
