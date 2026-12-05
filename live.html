@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cushion Tetris 3D — Live</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000000; }
+    </style>
+  </head>
+  <body>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var screen = (params.get('screen') || '').toLowerCase();
+        var view = (params.get('view') || '').toLowerCase();
+        var out = new URLSearchParams();
+        out.set('clean', '');
+        ['palette', 'interval', 'speed', 'start', 'seed', 'epoch'].forEach(function (k) {
+          if (params.has(k)) out.set(k, params.get(k));
+        });
+
+        var screenToView = {
+          'cube-1': 'front',
+          'cube-2': 'right',
+          'cube-3': 'back',
+          'cube-4': 'left',
+        };
+
+        var target;
+        if (screen === 'entrance-led' || screen === 'wall') {
+          target = 'wall.html';
+        } else if (screenToView[screen]) {
+          out.set('view', screenToView[screen]);
+          target = 'side.html';
+        } else if (view === 'front' || view === 'right' || view === 'back' || view === 'left') {
+          out.set('view', view);
+          target = 'side.html';
+        } else {
+          var aspect = window.innerWidth / Math.max(1, window.innerHeight);
+          if (aspect > 1.8) {
+            target = 'wall.html';
+          } else {
+            out.set('view', 'front');
+            target = 'side.html';
+          }
+        }
+        location.replace(target + '?' + out.toString());
+      })();
+    </script>
+  </body>
+</html>

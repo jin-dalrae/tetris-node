@@ -8,6 +8,7 @@ export default defineConfig({
         index: resolve(__dirname, 'index.html'),
         side: resolve(__dirname, 'side.html'),
         wall: resolve(__dirname, 'wall.html'),
+        live: resolve(__dirname, 'live.html'),
       },
     },
   },
