@@ -7,10 +7,11 @@ import { Color } from './script';
 const params = new URLSearchParams(location.search);
 const WALL_ASPECT = 8640 / 2448; // 3.5294...
 const H = 10;
-const W = H * WALL_ASPECT; // ~35.294 units wide, 10 units high, 1 unit deep
-const INTERVAL = Number(params.get('interval') ?? 3);
+const D = 3;
+const W = H * WALL_ASPECT; // ~35.294 units wide, 10 units high, 3 units deep
+const INTERVAL = Number(params.get('interval') ?? 2.5);
 const SPEED = Number(params.get('speed') ?? 1);
-const START = Number(params.get('start') ?? 38); // half-stacked across the full 35-wide wall
+const START = Number(params.get('start') ?? 85); // half-stacked across the full 35×3 wall
 const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
 const EPOCH = params.has('epoch') ? Number(params.get('epoch')) : null;
 if (params.has('clean')) document.body.classList.add('clean');
@@ -55,6 +56,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 }
 
 scene.background = new THREE.Color('#000000');
+scene.fog = new THREE.Fog('#000000', 27.5, 42);
 
 scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.4));
 const key = new THREE.DirectionalLight('#fff0da', 1.85);
@@ -211,7 +213,7 @@ for (const [k, [col, fuzz, stripe]] of Object.entries(activePalette)) {
 
 // ---------- set dressing ----------
 const floor = new THREE.Mesh(
-  new RoundedBoxGeometry(W + 1.2, 0.7, 2.0, 4, 0.28),
+  new RoundedBoxGeometry(W + 1.2, 0.7, D + 1.0, 4, 0.28),
   new THREE.MeshPhysicalMaterial({ color: '#f3f1f7', roughness: 0.94, sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
 );
 floor.position.y = -0.35;
@@ -220,8 +222,8 @@ scene.add(floor);
 
 // Subtle back-wall grid.
 const gridPts: number[] = [];
-for (let x = -Math.floor(W / 2); x <= Math.floor(W / 2); x++) gridPts.push(x, 0, -0.65, x, H, -0.65);
-for (let y = 0; y <= H; y++) gridPts.push(-W / 2, y, -0.65, W / 2, y, -0.65);
+for (let x = -Math.floor(W / 2); x <= Math.floor(W / 2); x++) gridPts.push(x, 0, -D / 2 - 0.15, x, H, -D / 2 - 0.15);
+for (let y = 0; y <= H; y++) gridPts.push(-W / 2, y, -D / 2 - 0.15, W / 2, y, -D / 2 - 0.15);
 const gridGeo = new THREE.BufferGeometry();
 gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
 scene.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: '#9eb3e0', transparent: true, opacity: 0.06 })));
@@ -454,6 +456,8 @@ function addPlane(pos: [number, number, number], euler: [number, number, number]
 addPlane([0, 0, 0], [-Math.PI / 2, 0, 0]);
 addPlane([-W / 2, 0, 0], [0, Math.PI / 2, 0]);
 addPlane([W / 2, 0, 0], [0, -Math.PI / 2, 0]);
+addPlane([0, 0, -D / 2], [0, 0, 0]);
+addPlane([0, 0, D / 2], [0, Math.PI, 0]);
 
 // 1-deep planar Tetris shapes (all z = 0).
 const PLANAR_SHAPES: Vec3[][] = [
@@ -480,7 +484,7 @@ let overAt = 0;
 let spawned = 0;
 let lastColor = -1;
 
-function spawnCushion(t: number, xOverride?: number) {
+function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
   const cells = PLANAR_SHAPES[Math.floor(rand() * PLANAR_SHAPES.length)];
   let color = PALETTE[Math.floor(rand() * PALETTE.length)];
   if (color === lastColor) color = PALETTE[(PALETTE.indexOf(color) + 1) % PALETTE.length];
@@ -499,8 +503,8 @@ function spawnCushion(t: number, xOverride?: number) {
     angularDamping: 0.14,
     sleepSpeedLimit: 0.16,
     sleepTimeLimit: 1.2,
-    // Lock strictly to X-Y plane and Z-axis rotation (spins left/right only, never tilts forward/back).
-    linearFactor: new CANNON.Vec3(1, 1, 0),
+    // Free X/Y/Z stacking inside the 3-deep wall; Z-axis spin only (left/right tumble, never tilting forward/back).
+    linearFactor: new CANNON.Vec3(1, 1, 1),
     angularFactor: new CANNON.Vec3(0, 0, 1),
   });
   const half = new CANNON.Vec3(0.42, 0.42, 0.42);
@@ -508,9 +512,10 @@ function spawnCushion(t: number, xOverride?: number) {
     body.addShape(new CANNON.Box(half), new CANNON.Vec3(cx + 0.5 - com[0], cy + 0.5 - com[1], cz + 0.5 - com[2]));
   }
   const x = xOverride ?? (rand() - 0.5) * (W - 3.6);
-  body.position.set(x, SPAWN_Y, 0);
+  const z = zOverride ?? (rand() - 0.5) * (D - 1.1);
+  body.position.set(x, SPAWN_Y, z);
   body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), rand() * Math.PI * 2);
-  body.velocity.set((rand() - 0.5) * 1.4, -0.8, 0);
+  body.velocity.set((rand() - 0.5) * 1.4, -0.8, (rand() - 0.5) * 0.4);
   body.angularVelocity.set(0, 0, (rand() - 0.5) * 4.8);
 
   const b: Blob = { mesh, body, phase: rand() * 6.28, spawnedAt: t, springs: [] };
@@ -566,7 +571,7 @@ function stepSim() {
         if (b.body.aabb.upperBound.y > settledTop) settledTop = b.body.aabb.upperBound.y;
       }
     }
-    if (settledTop > H || spawned >= 115) {
+    if (settledTop > H || spawned >= 220) {
       phase = 'over';
       overAt = simTime + 4.0;
     }
@@ -576,7 +581,7 @@ function stepSim() {
 }
 
 function syncBlobMesh(b: Blob, t: number) {
-  b.mesh.position.set(b.body.position.x, b.body.position.y, 0);
+  b.mesh.position.set(b.body.position.x, b.body.position.y, b.body.position.z);
   b.mesh.quaternion.set(b.body.quaternion.x, b.body.quaternion.y, b.body.quaternion.z, b.body.quaternion.w);
   let d = 0;
   b.springs = b.springs.filter((s) => t - s.t0 < 1.5);
@@ -596,27 +601,29 @@ function syncBlobMesh(b: Blob, t: number) {
 /** Pre-fills the wide wall evenly to half-stacked on load. */
 function skipTo(n: number) {
   if (n <= 0) return;
-  const target = Math.min(n, 100);
+  const target = Math.min(n, 160);
   const solver = world.solver as CANNON.GSSolver;
   const prevIter = solver.iterations;
   solver.iterations = 4;
   const fastDt = FIXED_DT * 2;
-  // Distribute initial X across the full 35-wide wall so it starts evenly half-stacked edge to edge.
-  const xs: number[] = [];
+  // Distribute initial X and Z across the full 35 × 3 wall so it starts evenly half-stacked in 3 layers.
+  const pts: [number, number][] = [];
   for (let i = 0; i < target; i++) {
     const u = (i + 0.5) / target;
-    xs.push((u - 0.5) * (W - 3.2) + (rand() - 0.5) * 1.4);
+    const lane = (i % 3) - 1; // -1, 0, +1
+    pts.push([(u - 0.5) * (W - 3.2) + (rand() - 0.5) * 1.4, lane * 0.92 + (rand() - 0.5) * 0.15]);
   }
-  for (let i = xs.length - 1; i > 0; i--) {
+  for (let i = pts.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
-    [xs[i], xs[j]] = [xs[j], xs[i]];
+    [pts[i], pts[j]] = [pts[j], pts[i]];
   }
-  let idxX = 0;
+  let idxP = 0;
   while (spawned < target && phase === 'play') {
     simTime += fastDt;
     if (simTime >= nextSpawn) {
-      spawnCushion(simTime, xs[idxX++]);
-      nextSpawn += 0.25;
+      const [px, pz] = pts[idxP++];
+      spawnCushion(simTime, px, pz);
+      nextSpawn += 0.14;
     }
     world.step(fastDt);
   }
