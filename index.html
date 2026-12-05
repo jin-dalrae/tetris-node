@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cushion Tetris 3D · NODE LED Cube</title>
+    <link rel="stylesheet" href="/src/front.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <p class="eyebrow">NODE · Track 1 · Generative Art · LED cube</p>
+      <h1>Cushion Tetris 3D</h1>
+      <p class="lede">
+        A Christmas game of 3D Tetris that plays itself on the four faces of a suspended LED cube.
+        Soft, bubbly cushions fall from the sky, settle into a 10&nbsp;×&nbsp;10 well and stack into a tree.
+      </p>
+      <div class="launch">
+        <button id="open-four" class="primary">Open 4 LED windows</button>
+        <button id="open-strip">Open one 5120 × 1280 strip</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <p class="sides">
+        Or open one side:
+        <a href="#" data-side="front">front</a> ·
+        <a href="#" data-side="right">right</a> ·
+        <a href="#" data-side="back">back</a> ·
+        <a href="#" data-side="left">left</a>
+      </p>
+    </header>
+
+    <section class="preview" aria-label="Live preview of the four sides">
+      <iframe id="preview" title="Live preview of the four cube sides" loading="lazy"></iframe>
+      <div class="captions"><span>Side 1 · front</span><span>Side 2 · right</span><span>Side 3 · back</span><span>Side 4 · left</span></div>
+    </section>
+
+    <main class="grid">
+      <article>
+        <h2>The piece</h2>
+        <p>
+          Every block is one connected cushion: four soft cells fused into a single puffy shape, in red, gold,
+          holly and pine greens, ice blue, silver and candy-cane stripes, under falling snow and a string of fairy lights.
+        </p>
+        <p>
+          Each face of the cube looks straight into the well with no perspective, so the four sides show the same
+          stack from the front, right, back and left. Depth fog, soft shadows and a faint back-wall grid keep it reading as 3D.
+        </p>
+      </article>
+      <article>
+        <h2>The rules</h2>
+        <ul>
+          <li>A 10 × 10 well, 10 cells high. No score, no player.</li>
+          <li>A cushion drops every 5 seconds and falls with gravity.</li>
+          <li>Landings are damped: the cushion squashes, wobbles and settles, and the bounce travels into the cushions below.</li>
+          <li>When a whole horizontal plane is full, it pops, and everything above falls down to fill the gap.</li>
+          <li>When the stack breaks through the sky, the run is over and starts again from the first stage.</li>
+        </ul>
+      </article>
+      <article>
+        <h2>The choreography</h2>
+        <p>Nothing is random. One run of 136 cushions plays in the same order every time, about 11.5 minutes long.</p>
+        <ol>
+          <li><strong>Floor.</strong> Cushions 1–25 lay a full floor, and it clears.</li>
+          <li><strong>Windows.</strong> Cushions 26–75 build a floor with two 2 × 2 windows and a full plane on top. The top plane clears, gold cushions fill the windows, and the floor clears too.</li>
+          <li><strong>Tree.</strong> Cushions 76–136 stack four stepped tiers into a Christmas tree, and a gold star breaks through the sky.</li>
+        </ol>
+      </article>
+      <article>
+        <h2>Surfaces</h2>
+        <table>
+          <thead><tr><th>Surface</th><th>Resolution</th><th>Aspect</th></tr></thead>
+          <tbody>
+            <tr><td>LED cube, side 1 (front)</td><td>1280 × 1280</td><td>1:1</td></tr>
+            <tr><td>LED cube, side 2 (right)</td><td>1280 × 1280</td><td>1:1</td></tr>
+            <tr><td>LED cube, side 3 (back)</td><td>1280 × 1280</td><td>1:1</td></tr>
+            <tr><td>LED cube, side 4 (left)</td><td>1280 × 1280</td><td>1:1</td></tr>
+          </tbody>
+        </table>
+        <p class="note">
+          The four windows share one start time, so they stay in lockstep. Press <kbd>F</kbd> in a window for fullscreen.
+          If only one window opens, allow pop-ups for this page and press the button again.
+        </p>
+      </article>
+    </main>
+
+    <footer>Made with Three.js for NODE</footer>
+    <script type="module" src="/src/front.ts"></script>
+  </body>
+</html>

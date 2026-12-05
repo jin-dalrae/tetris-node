@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cushion Tetris 3D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #050b17; }
+      canvas { display: block; }
+      #hud { position: fixed; inset: 0; pointer-events: none; font: 12px/1.4 ui-monospace, Menlo, monospace; color: #f4e6c8; }
+      #hud .label { position: absolute; padding: 6px 10px; opacity: 0.55; letter-spacing: 0.2em; }
+      #hud .keys { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); opacity: 0.35; }
+      body.clean #hud { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="hud"><div class="keys">space pause · R reset · F fullscreen · H hide labels</div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
