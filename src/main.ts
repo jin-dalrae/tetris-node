@@ -10,8 +10,15 @@ const INTERVAL = Number(params.get('interval') ?? 5);
 const SPEED = Number(params.get('speed') ?? 1);
 const START = Number(params.get('start') ?? 0);
 const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
-/** Shared wall-clock start (ms) so separately opened windows play the run in lockstep. */
-const EPOCH = params.has('epoch') ? Number(params.get('epoch')) : null;
+/** Shared wall-clock start (ms) so separately opened windows play the run in lockstep.
+ *  In clean exhibition mode without an explicit epoch, align to a shared 10-minute UTC boundary
+ *  so independently opened cube faces stay synchronized automatically. */
+const SYNC_PERIOD_MS = 600_000;
+const EPOCH = params.has('epoch')
+  ? Number(params.get('epoch'))
+  : params.has('clean') && START === 0 && !params.has('nosync')
+    ? Math.floor(Date.now() / SYNC_PERIOD_MS) * SYNC_PERIOD_MS
+    : null;
 const VIEW = params.get('view'); // front | right | back | left; all four side by side when absent
 if (params.has('clean')) document.body.classList.add('clean');
 
