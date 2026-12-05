@@ -543,9 +543,10 @@ let blobs: Blob[] = [];
 const popping: Blob[] = [];
 
 type Phase = 'play' | 'over';
+const INITIAL_NEXT_SPAWN = 0.5;
 let phase: Phase = 'play';
 let simTime = 0;
-let nextSpawn = 0.5;
+let nextSpawn = INITIAL_NEXT_SPAWN;
 let overAt = 0;
 let spawned = 0;
 let lastColor = -1;
@@ -642,7 +643,7 @@ function resetSimToEpochZero() {
   popping.length = 0;
   seed = SIM_START_SEED;
   simTime = 0;
-  nextSpawn = 0.6;
+  nextSpawn = INITIAL_NEXT_SPAWN;
   overAt = 0;
   spawned = 0;
   lastColor = -1;
@@ -792,7 +793,10 @@ function tick() {
   if (!paused && epochMs !== null && simTime + 0.5 < t) {
     const deadline = performance.now() + 12;
     while (simTime + FIXED_DT <= t && performance.now() < deadline) stepSim();
-    if (simTime + 0.5 < t) return;
+    if (simTime + 0.5 < t) {
+      requestAnimationFrame(tick);
+      return;
+    }
   }
 
   if (!paused) {
