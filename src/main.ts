@@ -121,14 +121,8 @@ function plushMaterial(
     shader.uniforms.uFuzzColor = { value: fuzzColor };
     if (stripeColor) shader.uniforms.uStripeColor = { value: stripeColor };
     shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float aSeam;\nvarying vec3 vPlushPos;\nvarying float vSeam;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvPlushPos = position;\nvSeam = aSeam;',
-      );
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPlushPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlushPos = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -136,7 +130,6 @@ function plushMaterial(
         uniform vec3 uFuzzColor;
         ${stripeColor ? 'uniform vec3 uStripeColor;' : ''}
         varying vec3 vPlushPos;
-        varying float vSeam;
         float plushHash(vec3 p) {
           p = fract(p * 0.3183099 + 0.1);
           p *= 17.0;
@@ -169,21 +162,20 @@ function plushMaterial(
       .replace(
         '#include <dithering_fragment>',
         `
-        // Multi-scale wool-felt fiber texture + downy Fresnel fuzz + quilted stitch crease shadow.
+        // Multi-scale wool-felt fiber texture + downy Fresnel fuzz + warm wrap lift.
         float f1 = plushNoise(vPlushPos * 24.0);
         float f2 = plushNoise(vPlushPos * 58.0);
         float f3 = plushNoise(vPlushPos * 130.0);
         float felt = f1 * 0.45 + f2 * 0.35 + f3 * 0.20;
         float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.1);
         gl_FragColor.rgb *= (0.91 + 0.18 * felt);
-        gl_FragColor.rgb *= (1.0 - vSeam * 0.28);
-        gl_FragColor.rgb += uFuzzColor * rim * (0.26 + 0.18 * f2) * (1.0 - vSeam * 0.6);
+        gl_FragColor.rgb += uFuzzColor * rim * (0.28 + 0.18 * f2);
         gl_FragColor.rgb += diffuseColor.rgb * 0.07;
         #include <dithering_fragment>
         `,
       );
   };
-  mat.customProgramCacheKey = () => `felt-plush-v3-${fuzzHex}-${opts.stripeHex ?? ''}`;
+  mat.customProgramCacheKey = () => `felt-plush-v4-${fuzzHex}-${opts.stripeHex ?? ''}`;
   return mat;
 }
 
@@ -306,6 +298,7 @@ interface Blob {
   cells: Vec3[];
   phase: number;
   springs: Spring[];
+  bounce?: { t0: number; v0: number };
   fall?: { drop: number; t0: number; dur: number };
   pop?: { t0: number };
 }
@@ -322,10 +315,10 @@ const FACES: { n: Vec3; o: Vec3; u: Vec3; v: Vec3 }[] = [
 ];
 
 /**
- * Builds ONE continuous stuffed-felt pillow shell for a 3D polycube:
+ * Builds ONE smooth, continuous stuffed-felt pillow shell for a 3D polycube:
  * 1. Extracts only exposed outer faces as a single watertight subdivided mesh.
  * 2. Applies volume-preserving Taubin smoothing to round corners and fillet inner elbows.
- * 3. Presses shallow quilted stitch seams along internal cell boundaries and puffs cell centers.
+ * 3. Insets the surface uniformly along normals so neighboring cushions have clear breathing space.
  */
 function blobGeometry(cells: Vec3[]) {
   const mx = Math.min(...cells.map((c) => c[0]));
@@ -344,8 +337,6 @@ function blobGeometry(cells: Vec3[]) {
   const px: number[] = [];
   const py: number[] = [];
   const pz: number[] = [];
-  const seamArr: number[] = [];
-  const puffArr: number[] = [];
   const adj: Set<number>[] = [];
   const indices: number[] = [];
 
@@ -358,8 +349,6 @@ function blobGeometry(cells: Vec3[]) {
       px.push(gx / SUB);
       py.push(gy / SUB);
       pz.push(gz / SUB);
-      seamArr.push(0);
-      puffArr.push(0);
       adj.push(new Set());
     }
     return id;
@@ -373,37 +362,14 @@ function blobGeometry(cells: Vec3[]) {
   for (const [cx, cy, cz] of rel) {
     for (const { n, o, u, v } of FACES) {
       if (at(cx + n[0], cy + n[1], cz + n[2])) continue;
-      // Check which edges of this exposed face border a coplanar neighbor cell (quilted stitch seam).
-      const seamU0 = at(cx - u[0], cy - u[1], cz - u[2]) && !at(cx - u[0] + n[0], cy - u[1] + n[1], cz - u[2] + n[2]);
-      const seamU1 = at(cx + u[0], cy + u[1], cz + u[2]) && !at(cx + u[0] + n[0], cy + u[1] + n[1], cz + u[2] + n[2]);
-      const seamV0 = at(cx - v[0], cy - v[1], cz - v[2]) && !at(cx - v[0] + n[0], cy - v[1] + n[1], cz - v[2] + n[2]);
-      const seamV1 = at(cx + v[0], cy + v[1], cz + v[2]) && !at(cx + v[0] + n[0], cy + v[1] + n[1], cz + v[2] + n[2]);
-
       const gridIds: number[][] = [];
       for (let i = 0; i <= SUB; i++) {
         const row: number[] = [];
-        const s = i / SUB;
         for (let j = 0; j <= SUB; j++) {
-          const t = j / SUB;
           const gx = (cx + o[0]) * SUB + i * u[0] + j * v[0];
           const gy = (cy + o[1]) * SUB + i * u[1] + j * v[1];
           const gz = (cz + o[2]) * SUB + i * u[2] + j * v[2];
-          const id = getVert(gx, gy, gz);
-          row.push(id);
-
-          // Distance to nearest quilted stitch seam on this face.
-          let d = 1;
-          if (seamU0) d = Math.min(d, s);
-          if (seamU1) d = Math.min(d, 1 - s);
-          if (seamV0) d = Math.min(d, t);
-          if (seamV1) d = Math.min(d, 1 - t);
-          if (d < 0.16) {
-            const w = (1 - d / 0.16) ** 2;
-            if (w > seamArr[id]) seamArr[id] = w;
-          }
-          // Gentle pillow dome in the middle of each cell face.
-          const dome = Math.sin(Math.PI * s) * Math.sin(Math.PI * t);
-          if (dome > puffArr[id]) puffArr[id] = dome;
+          row.push(getVert(gx, gy, gz));
         }
         gridIds.push(row);
       }
@@ -451,45 +417,34 @@ function blobGeometry(cells: Vec3[]) {
     }
   };
 
-  for (let pass = 0; pass < 10; pass++) {
+  // Pure Laplacian smoothing rounds every corner into a plump pillow AND naturally creates
+  // clean breathing space between separate cushions without pinching inner elbows.
+  for (let pass = 0; pass < 16; pass++) {
     smoothStep(0.52);
-    smoothStep(-0.495);
   }
 
-  // Slight shrink to leave a cozy hairline between separate resting pieces, centered horizontally.
   const ex = Math.max(...rel.map((c) => c[0])) + 1;
-  const ey = Math.max(...rel.map((c) => c[1])) + 1;
   const ez = Math.max(...rel.map((c) => c[2])) + 1;
   const posArr = new Float32Array(count * 3);
-  const uvArr = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
-    const x = (px[i] - ex / 2) * 0.97;
-    const y = (py[i] - ey / 2) * 0.97 + ey / 2;
-    const z = (pz[i] - ez / 2) * 0.97;
-    posArr[i * 3] = x;
-    posArr[i * 3 + 1] = y;
-    posArr[i * 3 + 2] = z;
-    // Continuous diagonal UVs so candy-cane stripes flow smoothly across the entire pillow.
-    uvArr[i * 2] = (px[i] + pz[i]) * 0.65;
-    uvArr[i * 2 + 1] = (py[i] + pz[i] * 0.35) * 0.65;
+    posArr[i * 3] = px[i] - ex / 2;
+    posArr[i * 3 + 1] = py[i];
+    posArr[i * 3 + 2] = pz[i] - ez / 2;
   }
 
   geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
-  geo.setAttribute('aSeam', new THREE.Float32BufferAttribute(seamArr, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  // Indent quilted stitch seams & gently puff each cell's stuffed center + tiny hand-sewn wobble.
+  // Gentle organic hand-stuffed wobble only (no inward normal inset).
   const norm = geo.attributes.normal;
   for (let i = 0; i < count; i++) {
     const x = posArr[i * 3], y = posArr[i * 3 + 1], z = posArr[i * 3 + 2];
-    const wobble = 0.009 * Math.sin(x * 7.3 + y * 5.1) * Math.cos(z * 6.7 - y * 4.3);
-    const disp = puffArr[i] * 0.028 - seamArr[i] * 0.044 + wobble;
-    posArr[i * 3] = x + norm.getX(i) * disp;
-    posArr[i * 3 + 1] = y + norm.getY(i) * disp;
-    posArr[i * 3 + 2] = z + norm.getZ(i) * disp;
+    const wobble = 0.008 * Math.sin(x * 6.5 + y * 5.1) * Math.cos(z * 6.2 - y * 4.3);
+    posArr[i * 3] = x + norm.getX(i) * wobble;
+    posArr[i * 3 + 1] = y + norm.getY(i) * wobble;
+    posArr[i * 3 + 2] = z + norm.getZ(i) * wobble;
   }
   geo.attributes.position.needsUpdate = true;
   geo.computeVertexNormals();
@@ -534,17 +489,59 @@ function springValue(s: Spring, t: number) {
   return -s.amp * Math.exp(-4.2 * e) * Math.sin(11 * e);
 }
 
+/**
+ * Multi-jump damped cushion bounce: bounces several times with gravity and shrinking amplitude,
+ * squashing on each impact and stretching slightly at launch before settling into its hole.
+ */
+function bounceState(t0: number, vInit: number, t: number): { y: number; squash: number; done: boolean } {
+  let e = t - t0;
+  if (e <= 0) return { y: 0, squash: 0, done: false };
+  const BOUNCE_G = GRAVITY * 1.45;
+  const RESTITUTION = 0.56;
+  let v = vInit;
+  for (let hop = 0; hop < 4; hop++) {
+    // Brief cushiony squash contact at the start of each bounce.
+    const squashDur = 0.09 * Math.pow(0.85, hop);
+    if (e < squashDur) {
+      const p = e / squashDur;
+      const amp = Math.min(0.28, v * 0.045);
+      return { y: 0, squash: -amp * Math.sin(Math.PI * p), done: false };
+    }
+    e -= squashDur;
+    const airDur = (2 * v) / BOUNCE_G;
+    if (e < airDur) {
+      const y = v * e - 0.5 * BOUNCE_G * e * e;
+      const stretch = Math.min(0.12, v * 0.018) * Math.sin((e / airDur) * Math.PI);
+      return { y, squash: stretch, done: false };
+    }
+    e -= airDur;
+    v *= RESTITUTION;
+  }
+  // Final soft damped settle into the hole.
+  if (e < 0.7) {
+    return { y: 0, squash: -0.1 * Math.exp(-5.5 * e) * Math.sin(14 * e), done: false };
+  }
+  return { y: 0, squash: 0, done: true };
+}
+
 function updateBlob(b: Blob, t: number) {
   let offset = 0;
+  let d = 0;
   if (b.fall) {
     const e = (t - b.fall.t0) / b.fall.dur;
     if (e >= 1) {
+      const drop = b.fall.drop;
       b.fall = undefined;
-      b.springs.push({ t0: t, amp: 0.2, delay: 0, sink: 0.45 });
+      b.bounce = { t0: t, v0: Math.min(4.2, 2.2 + drop * 0.6) };
     } else if (e > 0) offset = b.fall.drop * (1 - e * e);
     else offset = b.fall.drop;
   }
-  let d = 0;
+  if (b.bounce) {
+    const st = bounceState(b.bounce.t0, b.bounce.v0, t);
+    offset += st.y;
+    d += st.squash;
+    if (st.done) b.bounce = undefined;
+  }
   let sink = 0;
   b.springs = b.springs.filter((s) => t - s.t0 - s.delay < 2);
   for (const s of b.springs) {
@@ -650,7 +647,10 @@ function updateFalling(t: number) {
     const e = t - t0;
     const drop = v0 * e + 0.5 * GRAVITY * e * e;
     const y = Math.max(step.y, SPAWN_Y - drop);
+    const speed = v0 + GRAVITY * e;
+    const stretch = Math.min(0.08, speed * 0.005);
     placeBlob(blob, y - step.y);
+    blob.mesh.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
     if (y <= step.y && f === falling[0]) {
       // Exact touchdown time, so every window lands on the same instant whatever its frame rate.
       const hit = (-v0 + Math.sqrt(v0 * v0 + 2 * GRAVITY * (SPAWN_Y - step.y))) / GRAVITY;
@@ -674,7 +674,8 @@ function land(t: number, speed: number) {
       if (yy > 0 && grid[idx(x, yy - 1, z)] !== below) depth++;
     }
   for (const [b, depth] of hit) b.springs.push({ t0: t, amp: amp * 0.65 ** depth, delay: depth * 0.04, sink: 0.4 });
-  blob.springs.push({ t0: t, amp, delay: 0, sink: 0.6 });
+  // Playful multi-jump damped bounce before settling snugly into its hole.
+  blob.bounce = { t0: t, v0: Math.min(6.4, speed * 0.48) };
   blobs.push(blob);
   rebuildGrid();
 
