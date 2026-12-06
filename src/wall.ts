@@ -41,9 +41,6 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false;
 renderer.setScissorTest(true);
 document.body.appendChild(renderer.domElement);
 
@@ -63,18 +60,11 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 }
 
 scene.background = new THREE.Color('#000000');
-scene.fog = new THREE.Fog('#000000', 28.0, 36.5);
 
 scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.4));
 const key = new THREE.DirectionalLight('#fff0da', 1.85);
 key.position.set(10, 20, 16);
 key.target.position.set(0, 4, 0);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 1024);
-Object.assign(key.shadow.camera, { left: -22, right: 22, top: 12, bottom: -4, near: 1, far: 60 });
-key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.035;
-key.shadow.radius = 4;
 scene.add(key, key.target);
 
 const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
@@ -780,7 +770,6 @@ function tick() {
     sparkGeo.attributes.color.needsUpdate = true;
   }
 
-  renderer.shadowMap.needsUpdate = true;
   renderer.setScissor(0, 0, innerWidth, innerHeight);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.setClearColor('#000000', 1);

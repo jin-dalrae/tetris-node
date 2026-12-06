@@ -1,36 +1,40 @@
-# Cushion Tetris 3D · NODE LED Cube
+# Cushion Tetris 3D · NODE LED Cube & Entrance Wall
 
-A generative Christmas 3D art installation built for a suspended four-sided LED cube (**NODE · Track 1 · Generative Art**).
+A generative Christmas 3D art installation built for **NODE** in Palo Alto (**Human in the Loop Hackathon · Exhibition 1**).
 
 **Live deployment:** [https://cushion-tetris.pages.dev](https://cushion-tetris.pages.dev)
+
+> **Come see it in person — Google folks welcome!**
+> Visiting Palo Alto? Drop by **NODE** on **Sunday, December 6, 1:00–3:00 PM PST** to experience Cushion Tetris 3D live on the suspended 4-sided LED cube and the 8640 × 2448 Entrance LED wall.
 
 ![Cushion Tetris 3D preview](assets/preview.png)
 
 ## Concept & Visuals
 
-Soft, stuffed-felt 3D polycube cushions tumble from the sky, spin freely in 3D, bounce off each other, and pile up organically inside a 10 × 10 × 10 open-top cube.
+Soft, stuffed-felt 3D polycube cushions tumble from the sky, spin freely in 3D, bounce off each other, and pile up organically inside a 10 × 10 × 10 open-top cube (and a 3-deep 8640 × 2448 Entrance wall).
 
 - **Stuffed-felt 3D cushions:** Each piece is built from a true 3D polycube (tripods, left/right screws, 3D arches, stairs, snakes, bends) merged into a single watertight outer shell and Laplacian-smoothed into a plump, foldless plush pillow with breathing space between pieces.
-- **Custom Three.js plush shader:** Procedural multi-scale wool-felt fiber noise, downy Fresnel rim fuzz, warm bounce lighting, and continuous 3D candy-cane stripes in a cozy Christmas palette (red, holly green, pine, gold, ice blue, berry, cream, and candy-cane).
-- **Four orthographic cube faces:** Four perspective-free orthographic cameras (`front`, `right`, `back`, `left`) look straight into the 10 × 10 × 10 well, framed edge-to-edge in 1280 × 1280 squares. Twilight depth fog, soft shadows, and sparse snow give depth without perspective distortion.
+- **Custom Three.js plush shader (Jewel-Tone Velvet):** Procedural multi-scale wool-felt fiber noise, downy Fresnel rim fuzz, rich shadow contrast, and continuous 3D candy-cane stripes in deep ruby, emerald, midnight teal-blue, burnished gold, plum, and warm champagne against a pure void-black `#000000` LED background with falling snow.
+- **Four cube faces with subtle perspective:** Four cameras (`front`, `right`, `back`, `left`) look straight into the 10 × 10 × 10 well with gentle 26° perspective, framed edge-to-edge in 1280 × 1280 squares with zero HUD text, giving natural 3D depth inside the box against a crisp void-black background.
 
-## Physics & Loop
+## Physics, World-Clock Sync & Loop
 
 - **Deterministic rigid-body simulation (`cannon-es`):** Fixed 60 Hz stepping with a seeded PRNG keeps all four LED cube faces in exact lockstep.
-- **Free fall & tumble:** A cushion drops every 5 seconds with random 3D orientation and spin, bouncing with damped hops and a subtle squash-and-stretch spring on impact before settling into gaps.
-- **Sky burst & restart:** Once settled cushions reach the top of the 10 × 10 × 10 cube, the pile pauses briefly, bursts into snow sparkles, and restarts from an empty well.
+- **Automatic UTC world-clock sync:** All five exhibition surfaces (`front`, `right`, `back`, `left`, and the Entrance wall) automatically align to the same 10-minute UTC window and calibrate against the origin's UTC `Date` header so separate exhibition machines stay locked together even if a local clock is skewed.
+- **Free fall & tumble:** The 10 × 10 × 10 cube starts with 20 cushions already settled on the ground; new cushions drop every 5 seconds with random 3D orientation and spin, bouncing with damped hops and a subtle squash-and-stretch spring on impact.
+- **Sky burst & restart:** Once settled cushions reach the top of the 10 × 10 × 10 cube, the pile pauses briefly, bursts into snow sparkles, and restarts cleanly.
 
 ## Exhibition Surfaces & Launcher
 
-The front page (`index.html`) serves as the exhibition launcher for all 5 NODE surfaces:
+The front page (`index.html`) serves as the exhibition launcher for all 5 NODE surfaces, and `/live` auto-routes wide windows to the Entrance wall and square windows to the LED cube:
 
-| Surface | Resolution | Aspect |
-| --- | --- | --- |
-| Entrance LED wall (`wall.html`) | 8640 × 2448 | 32:9 |
-| LED cube, side 1 (`front`) | 1280 × 1280 | 1:1 |
-| LED cube, side 2 (`right`) | 1280 × 1280 | 1:1 |
-| LED cube, side 3 (`back`) | 1280 × 1280 | 1:1 |
-| LED cube, side 4 (`left`) | 1280 × 1280 | 1:1 |
+| Surface | Resolution | Aspect | Direct URL |
+| --- | --- | --- | --- |
+| Entrance LED wall (`wall.html`) | 8640 × 2448 | 32:9 | `/wall?clean` |
+| LED cube, side 1 (`front`) | 1280 × 1280 | 1:1 | `/side?view=front&clean` |
+| LED cube, side 2 (`right`) | 1280 × 1280 | 1:1 | `/side?view=right&clean` |
+| LED cube, side 3 (`back`) | 1280 × 1280 | 1:1 | `/side?view=back&clean` |
+| LED cube, side 4 (`left`) | 1280 × 1280 | 1:1 | `/side?view=left&clean` |
 
 ![Entrance LED wall preview](assets/wall-preview.png)
 
@@ -38,24 +42,24 @@ The front page (`index.html`) serves as the exhibition launcher for all 5 NODE s
 - **Open Entrance LED wall (8640 × 2448):** Launches `wall.html` — a 3-deep layered wall (35.3 × 10 × 3) that starts half-stacked across the full width, with cushions tumbling down and spinning freely in 3D.
 - **Open one 5120 × 1280 strip:** Launches all four cube faces side by side in a single window for hardware cropping.
 
-### URL Parameters (`side.html`)
+### URL Parameters (`side.html` / `wall.html`)
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `view` | *(all four)* | Single face: `front`, `right`, `back`, or `left` |
-| `clean` | *(off)* | Hides corner labels and keyboard hint |
-| `epoch` | *(none)* | Shared Unix timestamp (ms) for multi-window sync |
-| `interval` | `5` | Seconds between falling cushions |
+| `view` | *(all four)* | Single cube face: `front`, `right`, `back`, or `left` |
+| `palette` | `c` | Color palette (`a`, `b`, `c` Jewel-Tone Velvet, or `d`) |
+| `epoch` | *(auto UTC)* | Explicit Unix timestamp (ms) for manual sync |
+| `nosync` | *(off)* | Disable automatic 10-minute UTC world-clock sync |
+| `interval` | `5` (`2.5` wall) | Seconds between falling cushions |
 | `speed` | `1` | Playback speed multiplier |
-| `start` | `0` | Pre-fill the well with `N` settled cushions on load |
+| `start` | `20` (`85` wall) | Pre-fill with `N` settled cushions on load |
 | `seed` | `2612` | Deterministic random seed |
 
 ### Keyboard Controls
 
 - `F` — Toggle fullscreen
-- `H` — Toggle HUD labels
-- `Space` — Pause / resume (standalone mode)
-- `R` — Burst and reset (standalone mode)
+- `Space` — Pause / resume (when `?nosync` is set)
+- `R` — Burst and reset (when `?nosync` is set)
 
 ## Development & Deployment
 

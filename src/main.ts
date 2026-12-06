@@ -43,9 +43,6 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false;
 renderer.setScissorTest(true);
 document.body.appendChild(renderer.domElement);
 
@@ -66,29 +63,22 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 scene.background = new THREE.Color('#000000');
 
-// Depth cue for the orthographic views: front cushions stay crisp & bright while deeper layers recede into velvet shadow.
-const DIST = 30;
-scene.fog = new THREE.Fog('#000000', DIST - D / 2 + 0.5, DIST + D / 2 + 4.5);
+// Subtle perspective camera: front face of the 10×10×10 cube fills the viewport edge-to-edge,
+// while deeper cushions naturally recede in size for crisp 3D depth without fog or shadows.
+const FOV = 26;
+const DIST = D / 2 + (H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
-scene.add(new THREE.HemisphereLight('#fff7eb', '#2a1c36', 0.92));
-const key = new THREE.DirectionalLight('#fff0da', 2.25);
+scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.35));
+const key = new THREE.DirectionalLight('#fff0da', 1.85);
 key.position.set(8, 19, 11);
 key.target.position.set(0, 4, 0);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
-key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.035;
-key.shadow.radius = 5;
 scene.add(key, key.target);
 
-const fill = new THREE.DirectionalLight('#b8d0ff', 0.42);
+const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
 fill.position.set(-10, 8, -9);
 scene.add(fill);
 
-// ---------- cameras (orthographic, no perspective) ----------
-/** Visible height: the exact 10×10 face edge to edge with no margin. */
-const FRAME = H;
+// ---------- cameras (subtle perspective for natural 3D depth inside the 10×10×10 box) ----------
 const CY = H / 2;
 /** The four faces of the LED cube, each looking straight in at the well. */
 const SIDES = [
@@ -97,7 +87,7 @@ const SIDES = [
   { name: 'back', dir: [0, -1] },
   { name: 'left', dir: [-1, 0] },
 ].map(({ name, dir: [dx, dz] }, i) => {
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
+  const cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   cam.position.set(dx * DIST, CY, dz * DIST);
   cam.lookAt(0, CY, 0);
   cam.layers.enable(i + 1);
@@ -692,7 +682,7 @@ skipTo(START);
 let warmupTime = simTime;
 
 // ---------- loop ----------
-interface View { cam: THREE.OrthographicCamera; name: string; x: number; y: number; w: number; h: number }
+interface View { cam: THREE.PerspectiveCamera; name: string; x: number; y: number; w: number; h: number }
 let views: View[] = [];
 
 function layout() {
@@ -712,9 +702,7 @@ function layout() {
     views = SIDES.map((side, i) => ({ cam: side.cam, name: side.name, x: x0 + i * s, y: y0, w: s, h: s }));
   }
   for (const v of views) {
-    const a = v.w / v.h;
-    const half = FRAME / 2;
-    Object.assign(v.cam, { left: -half * Math.max(1, a), right: half * Math.max(1, a), top: half / Math.min(1, a), bottom: -half / Math.min(1, a) });
+    v.cam.aspect = v.w / v.h;
     v.cam.updateProjectionMatrix();
   }
   const px = Math.min(...views.map((v) => Math.min(v.w, v.h))) * renderer.getPixelRatio();
@@ -820,7 +808,6 @@ function tick() {
     sparkGeo.attributes.color.needsUpdate = true;
   }
 
-  renderer.shadowMap.needsUpdate = true;
   for (const v of views) {
     renderer.setViewport(v.x, v.y, v.w, v.h);
     renderer.setScissor(v.x, v.y, v.w, v.h);
