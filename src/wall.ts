@@ -63,7 +63,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 }
 
 scene.background = new THREE.Color('#000000');
-scene.fog = new THREE.Fog('#000000', 27.5, 42);
+scene.fog = new THREE.Fog('#000000', 28.0, 36.5);
 
 scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.4));
 const key = new THREE.DirectionalLight('#fff0da', 1.85);
@@ -671,13 +671,11 @@ function resetSimToEpochZero() {
 
 // ---------- layout & loop ----------
 let viewRect = { x: 0, y: 0, w: 0, h: 0 };
-const hud = document.getElementById('hud')!;
 
 function layout() {
   const w = innerWidth;
   const h = innerHeight;
   renderer.setSize(w, h);
-  hud.querySelectorAll('.label').forEach((l) => l.remove());
   // Exact 8640:2448 viewport centered in the window (fills edge-to-edge on an 8640 × 2448 LED wall).
   let vw = w;
   let vh = w / WALL_ASPECT;
@@ -686,12 +684,6 @@ function layout() {
     vw = h * WALL_ASPECT;
   }
   viewRect = { x: (w - vw) / 2, y: (h - vh) / 2, w: vw, h: vh };
-  const label = document.createElement('div');
-  label.className = 'label';
-  label.textContent = 'entrance wall · 8640 × 2448';
-  label.style.left = `${viewRect.x}px`;
-  label.style.top = `${h - viewRect.y - viewRect.h}px`;
-  hud.appendChild(label);
 
   const px = vh * renderer.getPixelRatio();
   snowMat.size = px / 220;

@@ -8,13 +8,13 @@ import { SYNC_PERIOD_MS, calibrateWorldClock, worldNow } from './worldClock';
 const params = new URLSearchParams(location.search);
 const INTERVAL = Number(params.get('interval') ?? 5);
 const SPEED = Number(params.get('speed') ?? 1);
-const START = Number(params.get('start') ?? 0);
+const START = Number(params.get('start') ?? 20);
 const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
 /** Shared wall-clock start (ms) so separately opened windows play the run in lockstep.
  *  In clean exhibition mode without an explicit epoch, align to a periodic 10-minute UTC window
  *  so independently opened or reloaded cube faces always share the same simulation state. */
 const VIEW = params.get('view'); // front | right | back | left; all four side by side when absent
-const AUTO_SYNC = !params.has('epoch') && (params.has('clean') || VIEW !== null) && START === 0 && !params.has('nosync');
+const AUTO_SYNC = !params.has('epoch') && (params.has('clean') || VIEW !== null) && !params.has('start') && !params.has('nosync');
 let syncWindow = AUTO_SYNC ? Math.floor(worldNow() / SYNC_PERIOD_MS) : 0;
 let epochMs: number | null = params.has('epoch')
   ? Number(params.get('epoch'))
@@ -66,12 +66,12 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 scene.background = new THREE.Color('#000000');
 
-// Depth cue for the flat views: the back of the well recedes into void black.
+// Depth cue for the orthographic views: front cushions stay crisp & bright while deeper layers recede into velvet shadow.
 const DIST = 30;
-scene.fog = new THREE.Fog('#000000', DIST - D / 2 - 0.5, DIST + D / 2 + 22);
+scene.fog = new THREE.Fog('#000000', DIST - D / 2 + 0.5, DIST + D / 2 + 4.5);
 
-scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.35));
-const key = new THREE.DirectionalLight('#fff0da', 1.85);
+scene.add(new THREE.HemisphereLight('#fff7eb', '#2a1c36', 0.92));
+const key = new THREE.DirectionalLight('#fff0da', 2.25);
 key.position.set(8, 19, 11);
 key.target.position.set(0, 4, 0);
 key.castShadow = true;
@@ -82,7 +82,7 @@ key.shadow.normalBias = 0.035;
 key.shadow.radius = 5;
 scene.add(key, key.target);
 
-const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
+const fill = new THREE.DirectionalLight('#b8d0ff', 0.42);
 fill.position.set(-10, 8, -9);
 scene.add(fill);
 
@@ -616,6 +616,8 @@ function resetSimToEpochZero() {
   spawned = 0;
   lastColor = -1;
   phase = 'play';
+  skipTo(START);
+  warmupTime = simTime;
 }
 
 function stepSim(spawnInterval = INTERVAL) {
@@ -687,18 +689,16 @@ function skipTo(n: number) {
 }
 const SIM_START_SEED = seed;
 skipTo(START);
-const warmupTime = simTime;
+let warmupTime = simTime;
 
 // ---------- loop ----------
 interface View { cam: THREE.OrthographicCamera; name: string; x: number; y: number; w: number; h: number }
 let views: View[] = [];
-const hud = document.getElementById('hud')!;
 
 function layout() {
   const w = innerWidth;
   const h = innerHeight;
   renderer.setSize(w, h);
-  hud.querySelectorAll('.label').forEach((l) => l.remove());
   const single = SIDES.find((side) => side.name === VIEW);
   if (single) {
     // Always a square, so the well touches the edges; a non-square window gets plain bars.
@@ -716,12 +716,6 @@ function layout() {
     const half = FRAME / 2;
     Object.assign(v.cam, { left: -half * Math.max(1, a), right: half * Math.max(1, a), top: half / Math.min(1, a), bottom: -half / Math.min(1, a) });
     v.cam.updateProjectionMatrix();
-    const label = document.createElement('div');
-    label.className = 'label';
-    label.textContent = v.name;
-    label.style.left = `${v.x}px`;
-    label.style.top = `${h - v.y - v.h}px`;
-    hud.appendChild(label);
   }
   const px = Math.min(...views.map((v) => Math.min(v.w, v.h))) * renderer.getPixelRatio();
   for (const s of snows) (s.points.material as THREE.PointsMaterial).size = (px / 260) * s.scale;
