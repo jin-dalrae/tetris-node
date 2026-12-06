@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { ORIENTATIONS } from './game';
 import { Color } from './script';
 import { SYNC_PERIOD_MS, calibrateWorldClock, worldNow } from './worldClock';
 
@@ -461,17 +462,12 @@ addPlane([W / 2, 0, 0], [0, -Math.PI / 2, 0], glassMat);
 addPlane([0, 0, -Z_WALL], [0, 0, 0], glassMat);
 addPlane([0, 0, Z_WALL], [0, Math.PI, 0], glassMat);
 
-// 1-deep planar Tetris shapes (all z = 0).
-const PLANAR_SHAPES: Vec3[][] = [
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]], // I
-  [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], // O
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 1, 0]], // T
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 1, 0]], // L
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0]], // J
-  [[0, 0, 0], [1, 0, 0], [1, 1, 0], [2, 1, 0]], // S
-  [[0, 1, 0], [1, 1, 0], [1, 0, 0], [2, 0, 0]], // Z
-  [[0, 0, 0], [1, 0, 0], [0, 1, 0]],             // V-corner
-  [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0], [2, 1, 0]], // U-arch
+// Same true 3D polycube cushion shapes as the LED cube.
+const SHAPE_POOL: (readonly (readonly [number, number, number])[])[] = [
+  ORIENTATIONS[0][0], ORIENTATIONS[1][0], ORIENTATIONS[2][0], ORIENTATIONS[3][0],
+  ORIENTATIONS[4][0], ORIENTATIONS[5][0], ORIENTATIONS[6][0], ORIENTATIONS[7][0],
+  ORIENTATIONS[0][0], ORIENTATIONS[1][0], ORIENTATIONS[2][0], ORIENTATIONS[5][0],
+  ORIENTATIONS[8][0], ORIENTATIONS[9][0], ORIENTATIONS[10][0], ORIENTATIONS[11][0],
 ];
 // Weighted 24-piece shuffle bag: ~8% more white/red (45.8%), ~8% less blue/green (29.2%), Gold/Berry 25%.
 const COLOR_BAG_TEMPLATE = [
@@ -530,7 +526,7 @@ function randomQuat() {
 }
 
 function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
-  const cells = PLANAR_SHAPES[Math.floor(rand() * PLANAR_SHAPES.length)];
+  const cells = SHAPE_POOL[Math.floor(rand() * SHAPE_POOL.length)];
   const color = nextColor();
 
   const { geo, com } = blobGeometry(cells);
