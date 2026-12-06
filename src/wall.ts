@@ -473,7 +473,42 @@ const PLANAR_SHAPES: Vec3[][] = [
   [[0, 0, 0], [1, 0, 0], [0, 1, 0]],             // V-corner
   [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0], [2, 1, 0]], // U-arch
 ];
-const PALETTE = [Color.Red, Color.Green, Color.Gold, Color.Candy, Color.Ice, Color.Berry, Color.Cream, Color.Pine];
+// Weighted 24-piece shuffle bag: ~8% more white/red (45.8%), ~8% less blue/green (29.2%), Gold/Berry 25%.
+const COLOR_BAG_TEMPLATE = [
+  Color.Red, Color.Red, Color.Red, Color.Red,
+  Color.Cream, Color.Cream, Color.Cream, Color.Cream,
+  Color.Candy, Color.Candy, Color.Candy,
+  Color.Green, Color.Green, Color.Green,
+  Color.Ice, Color.Ice,
+  Color.Pine, Color.Pine,
+  Color.Gold, Color.Gold, Color.Gold,
+  Color.Berry, Color.Berry, Color.Berry,
+];
+let colorBag: number[] = [];
+
+function nextColor(): number {
+  if (colorBag.length === 0) {
+    colorBag = COLOR_BAG_TEMPLATE.slice();
+    for (let i = colorBag.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      const tmp = colorBag[i];
+      colorBag[i] = colorBag[j];
+      colorBag[j] = tmp;
+    }
+  }
+  let idx = colorBag.length - 1;
+  if (colorBag[idx] === lastColor) {
+    const alt = colorBag.findIndex((c) => c !== lastColor);
+    if (alt >= 0) {
+      const tmp = colorBag[idx];
+      colorBag[idx] = colorBag[alt];
+      colorBag[alt] = tmp;
+    }
+  }
+  const color = colorBag.pop()!;
+  lastColor = color;
+  return color;
+}
 
 let blobs: Blob[] = [];
 const popping: Blob[] = [];
@@ -496,9 +531,7 @@ function randomQuat() {
 
 function spawnCushion(t: number, xOverride?: number, zOverride?: number) {
   const cells = PLANAR_SHAPES[Math.floor(rand() * PLANAR_SHAPES.length)];
-  let color = PALETTE[Math.floor(rand() * PALETTE.length)];
-  if (color === lastColor) color = PALETTE[(PALETTE.indexOf(color) + 1) % PALETTE.length];
-  lastColor = color;
+  const color = nextColor();
 
   const { geo, com } = blobGeometry(cells);
   const mesh = new THREE.Mesh(geo, MATERIALS[color]);
@@ -669,6 +702,7 @@ function resetSimToEpochZero() {
   overAt = 0;
   spawned = 0;
   lastColor = -1;
+  colorBag = [];
   phase = 'play';
   skipTo(START);
   warmupTime = simTime;
