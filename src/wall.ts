@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Color } from './script';
+import { SYNC_PERIOD_MS, calibrateWorldClock, worldNow } from './worldClock';
 
 const params = new URLSearchParams(location.search);
 const WALL_ASPECT = 8640 / 2448; // 3.5294...
@@ -12,10 +13,17 @@ const INTERVAL = Number(params.get('interval') ?? 2.5);
 const SPEED = Number(params.get('speed') ?? 1);
 const START = Number(params.get('start') ?? 85); // half-stacked across the full 35×3 wall
 const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
-const EPOCH = params.has('epoch') ? Number(params.get('epoch')) : null;
+const AUTO_SYNC = !params.has('epoch') && params.has('clean') && !params.has('nosync');
+let syncWindow = AUTO_SYNC ? Math.floor(worldNow() / SYNC_PERIOD_MS) : 0;
+let epochMs: number | null = params.has('epoch')
+  ? Number(params.get('epoch'))
+  : AUTO_SYNC
+    ? syncWindow * SYNC_PERIOD_MS
+    : null;
 if (params.has('clean')) document.body.classList.add('clean');
 
-let seed = Number(params.get('seed') ?? 8640) >>> 0;
+const BASE_SEED = Number(params.get('seed') ?? 8640) >>> 0;
+let seed = BASE_SEED;
 function rand() {
   seed = (seed + 0x6d2b79f5) >>> 0;
   let t = seed;
@@ -466,9 +474,10 @@ let blobs: Blob[] = [];
 const popping: Blob[] = [];
 
 type Phase = 'play' | 'over';
+const INITIAL_NEXT_SPAWN = 0.5;
 let phase: Phase = 'play';
 let simTime = 0;
-let nextSpawn = 0.5;
+let nextSpawn = INITIAL_NEXT_SPAWN;
 let overAt = 0;
 let spawned = 0;
 let lastColor = -1;
@@ -634,8 +643,31 @@ function skipTo(n: number) {
   nextSpawn = simTime + INTERVAL;
   for (const b of blobs) syncBlobMesh(b, simTime);
 }
+const SIM_START_SEED = seed;
 skipTo(START);
-const warmupTime = simTime;
+let warmupTime = simTime;
+
+function resetSimToEpochZero() {
+  for (const b of blobs) {
+    world.removeBody(b.body);
+    scene.remove(b.mesh);
+  }
+  for (const b of popping) {
+    scene.remove(b.mesh);
+    (b.mesh.material as THREE.Material).dispose();
+  }
+  blobs = [];
+  popping.length = 0;
+  seed = SIM_START_SEED;
+  simTime = 0;
+  nextSpawn = INITIAL_NEXT_SPAWN;
+  overAt = 0;
+  spawned = 0;
+  lastColor = -1;
+  phase = 'play';
+  skipTo(START);
+  warmupTime = simTime;
+}
 
 // ---------- layout & loop ----------
 let viewRect = { x: 0, y: 0, w: 0, h: 0 };
@@ -670,8 +702,8 @@ layout();
 
 let paused = false;
 addEventListener('keydown', (e) => {
-  if (e.key === ' ' && EPOCH === null) paused = !paused;
-  else if ((e.key === 'r' || e.key === 'R') && EPOCH === null) restart(simTime);
+  if (e.key === ' ' && epochMs === null) paused = !paused;
+  else if ((e.key === 'r' || e.key === 'R') && epochMs === null) restart(simTime);
   else if (e.key === 'f' || e.key === 'F') {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen();
@@ -681,10 +713,39 @@ addEventListener('keydown', (e) => {
 const clock = new THREE.Clock();
 let gameTime = simTime;
 
+if (AUTO_SYNC) {
+  calibrateWorldClock(() => {
+    const w = Math.floor(worldNow() / SYNC_PERIOD_MS);
+    syncWindow = w;
+    epochMs = w * SYNC_PERIOD_MS;
+    resetSimToEpochZero();
+  });
+}
+
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (EPOCH !== null) gameTime = warmupTime + Math.max(0, ((Date.now() - EPOCH) / 1000) * SPEED);
+  if (AUTO_SYNC) {
+    const w = Math.floor(worldNow() / SYNC_PERIOD_MS);
+    if (w !== syncWindow) {
+      syncWindow = w;
+      epochMs = w * SYNC_PERIOD_MS;
+      resetSimToEpochZero();
+    }
+  }
+  if (epochMs !== null) gameTime = warmupTime + Math.max(0, ((worldNow() - epochMs) / 1000) * SPEED);
   else if (!paused) gameTime += dt * SPEED;
+
+  if (AUTO_SYNC && simTime > gameTime + 0.5) resetSimToEpochZero();
+
+  // Catch up silently when joining mid-window without rendering fast-forward frames.
+  if (!paused && epochMs !== null && simTime + 0.5 < gameTime) {
+    const deadline = performance.now() + 12;
+    while (simTime + FIXED_DT <= gameTime && performance.now() < deadline) stepSim();
+    if (simTime + 0.5 < gameTime) {
+      requestAnimationFrame(tick);
+      return;
+    }
+  }
 
   if (!paused) {
     let steps = 0;

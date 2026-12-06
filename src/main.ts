@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { D, H, ORIENTATIONS, W } from './game';
 import { Color } from './script';
+import { SYNC_PERIOD_MS, calibrateWorldClock, worldNow } from './worldClock';
 
 const params = new URLSearchParams(location.search);
 const INTERVAL = Number(params.get('interval') ?? 5);
@@ -12,10 +13,9 @@ const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
 /** Shared wall-clock start (ms) so separately opened windows play the run in lockstep.
  *  In clean exhibition mode without an explicit epoch, align to a periodic 10-minute UTC window
  *  so independently opened or reloaded cube faces always share the same simulation state. */
-const SYNC_PERIOD_MS = 600_000;
 const VIEW = params.get('view'); // front | right | back | left; all four side by side when absent
 const AUTO_SYNC = !params.has('epoch') && (params.has('clean') || VIEW !== null) && START === 0 && !params.has('nosync');
-let syncWindow = AUTO_SYNC ? Math.floor(Date.now() / SYNC_PERIOD_MS) : 0;
+let syncWindow = AUTO_SYNC ? Math.floor(worldNow() / SYNC_PERIOD_MS) : 0;
 let epochMs: number | null = params.has('epoch')
   ? Number(params.get('epoch'))
   : AUTO_SYNC
@@ -743,19 +743,31 @@ addEventListener('keydown', (e) => {
 const clock = new THREE.Clock();
 let gameTime = simTime;
 
+if (AUTO_SYNC) {
+  calibrateWorldClock(() => {
+    const w = Math.floor(worldNow() / SYNC_PERIOD_MS);
+    syncWindow = w;
+    epochMs = w * SYNC_PERIOD_MS;
+    resetSimToEpochZero();
+  });
+}
+
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (AUTO_SYNC) {
-    const w = Math.floor(Date.now() / SYNC_PERIOD_MS);
+    const w = Math.floor(worldNow() / SYNC_PERIOD_MS);
     if (w !== syncWindow) {
       syncWindow = w;
       epochMs = w * SYNC_PERIOD_MS;
       resetSimToEpochZero();
     }
   }
-  if (epochMs !== null) gameTime = warmupTime + Math.max(0, ((Date.now() - epochMs) / 1000) * SPEED);
+  if (epochMs !== null) gameTime = warmupTime + Math.max(0, ((worldNow() - epochMs) / 1000) * SPEED);
   else if (!paused) gameTime += dt * SPEED;
   const t = gameTime;
+
+  // If clock correction moved target time behind simTime, reset and catch up cleanly.
+  if (AUTO_SYNC && simTime > t + 0.5) resetSimToEpochZero();
 
   // Catch up silently (without rendering fast-forward frames) when joining mid-window.
   if (!paused && epochMs !== null && simTime + 0.5 < t) {
