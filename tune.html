@@ -279,9 +279,18 @@
         flash._t = setTimeout(() => { statusEl.textContent = ''; }, 2400);
       }
 
+      async function copyText(txt, okMsg) {
+        try {
+          if (!navigator.clipboard) throw new Error('unavailable');
+          await navigator.clipboard.writeText(txt);
+          flash(okMsg);
+        } catch {
+          flash('Clipboard blocked — copy from the URL box above');
+        }
+      }
+
       document.getElementById('copy-url').addEventListener('click', () => {
-        navigator.clipboard?.writeText(buildShareUrl());
-        flash('Copied URL to clipboard');
+        copyText(buildShareUrl(), 'Copied URL to clipboard');
       });
 
       document.getElementById('open-url').addEventListener('click', () => {
@@ -290,8 +299,7 @@
 
       document.getElementById('copy-params').addEventListener('click', () => {
         const txt = `fov=${state.fov}, elev=${state.elev}, lookY=${state.lookY.toFixed(1)}, zoom=${state.zoom.toFixed(2)}`;
-        navigator.clipboard?.writeText(txt);
-        flash(`Copied: ${txt}`);
+        copyText(txt, `Copied: ${txt}`);
       });
 
       syncUI();
