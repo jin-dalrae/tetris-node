@@ -4,9 +4,6 @@ A generative Christmas 3D art installation built for **NODE** in Palo Alto (**Hu
 
 **Live deployment:** [https://cushion-tetris.pages.dev](https://cushion-tetris.pages.dev)
 
-> **Come see it in person — Google folks welcome!**
-> Visiting Palo Alto? Drop by **NODE** on **Sunday, December 6, 1:00–3:00 PM PST** to experience Cushion Tetris 3D live on the suspended 4-sided LED cube and the 8640 × 2448 Entrance LED wall.
-
 ![Cushion Tetris 3D preview](assets/preview.png)
 
 ## Concept & Visuals
