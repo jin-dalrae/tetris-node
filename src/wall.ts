@@ -41,6 +41,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.setScissorTest(true);
 document.body.appendChild(renderer.domElement);
 
@@ -60,11 +63,18 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 }
 
 scene.background = new THREE.Color('#000000');
+scene.fog = new THREE.Fog('#000000', 28.5, 44);
 
-scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.4));
-const key = new THREE.DirectionalLight('#fff0da', 1.85);
+scene.add(new THREE.HemisphereLight('#fff7eb', '#3b2945', 1.2));
+const key = new THREE.DirectionalLight('#fff0da', 2.0);
 key.position.set(10, 20, 16);
 key.target.position.set(0, 4, 0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 1024);
+Object.assign(key.shadow.camera, { left: -22, right: 22, top: 12, bottom: -4, near: 1, far: 60 });
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.035;
+key.shadow.radius = 4;
 scene.add(key, key.target);
 
 const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
@@ -218,16 +228,19 @@ const dotTex = canvasTexture(64, 64, (g) => {
   g.fillRect(0, 0, 64, 64);
 });
 
-const snowCount = 220;
+const snowCount = 340;
 const snowPos = new Float32Array(snowCount * 3);
 const snowSpeed = new Float32Array(snowCount);
 const snowPhase = new Float32Array(snowCount);
+const snowVel = new Float32Array(snowCount * 3);
+const snowRest = new Float32Array(snowCount);
 for (let i = 0; i < snowCount; i++) {
-  snowPos[i * 3] = (rand() - 0.5) * (W + 4);
-  snowPos[i * 3 + 1] = rand() * (H + 6) - 1;
-  snowPos[i * 3 + 2] = (rand() - 0.5) * 3 - 0.8;
+  snowPos[i * 3] = (rand() - 0.5) * (W + 2);
+  snowPos[i * 3 + 1] = rand() * (H + 5) - 0.5;
+  snowPos[i * 3 + 2] = (rand() - 0.5) * D;
   snowSpeed[i] = 0.5 + rand() * 0.7;
   snowPhase[i] = rand() * 6.28;
+  snowVel[i * 3 + 1] = -snowSpeed[i];
 }
 const snowGeo = new THREE.BufferGeometry();
 snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
@@ -235,9 +248,10 @@ const snowMat = new THREE.PointsMaterial({
   map: dotTex,
   color: '#fffaf0',
   transparent: true,
-  opacity: 0.55,
+  opacity: 0.65,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
+  sizeAttenuation: false,
 });
 scene.add(new THREE.Points(snowGeo, snowMat));
 
@@ -676,8 +690,8 @@ function layout() {
   viewRect = { x: (w - vw) / 2, y: (h - vh) / 2, w: vw, h: vh };
 
   const px = vh * renderer.getPixelRatio();
-  snowMat.size = px / 220;
-  sparkMat.size = px / 140;
+  snowMat.size = px / 380;
+  sparkMat.size = px / 200;
 }
 addEventListener('resize', layout);
 layout();
@@ -746,12 +760,96 @@ function tick() {
       }
     }
 
+    const tmpVec = new CANNON.Vec3();
+    const cellsX: number[] = [];
+    const cellsY: number[] = [];
+    const cellsZ: number[] = [];
+    for (const b of blobs) {
+      for (let j = 0; j < b.body.shapeOffsets.length; j++) {
+        b.body.pointToWorldFrame(b.body.shapeOffsets[j], tmpVec);
+        cellsX.push(tmpVec.x);
+        cellsY.push(tmpVec.y);
+        cellsZ.push(tmpVec.z);
+      }
+    }
+    const nCells = cellsX.length;
+
+    const sdt = dt * SPEED;
     const p = snowGeo.attributes.position as THREE.BufferAttribute;
     const a = p.array as Float32Array;
     for (let i = 0; i < snowCount; i++) {
-      a[i * 3 + 1] -= snowSpeed[i] * dt * SPEED;
-      a[i * 3] += Math.sin(gameTime * 0.7 + snowPhase[i]) * 0.004;
-      if (a[i * 3 + 1] < -1.5) a[i * 3 + 1] += H + 6;
+      const i3 = i * 3;
+      if (snowRest[i] > 0) {
+        snowRest[i] -= sdt;
+        let supported = false;
+        const sx = a[i3];
+        const sy = a[i3 + 1];
+        const sz = a[i3 + 2];
+        for (let c = 0; c < nCells; c++) {
+          const dy = sy - cellsY[c];
+          if (dy < 0.2 || dy > 0.65) continue;
+          const dx = sx - cellsX[c];
+          const dz = sz - cellsZ[c];
+          if (dx * dx + dz * dz < 0.26) {
+            supported = true;
+            break;
+          }
+        }
+        if (snowRest[i] <= 0) {
+          a[i3] = (Math.random() - 0.5) * (W + 2);
+          a[i3 + 1] = H + 1 + Math.random() * 3.5;
+          a[i3 + 2] = (Math.random() - 0.5) * D;
+          snowVel[i3] = 0;
+          snowVel[i3 + 1] = -snowSpeed[i];
+          snowVel[i3 + 2] = 0;
+          snowRest[i] = 0;
+        } else if (!supported) {
+          snowRest[i] = 0;
+          snowVel[i3 + 1] = -snowSpeed[i];
+        }
+        continue;
+      }
+
+      snowVel[i3] *= 0.94;
+      snowVel[i3 + 2] *= 0.94;
+      snowVel[i3 + 1] += (-snowSpeed[i] - snowVel[i3 + 1]) * Math.min(1, sdt * 3.5);
+      a[i3] += (snowVel[i3] + Math.sin(gameTime * 0.7 + snowPhase[i]) * 0.22) * sdt;
+      a[i3 + 1] += snowVel[i3 + 1] * sdt;
+      a[i3 + 2] += snowVel[i3 + 2] * sdt;
+
+      const sx = a[i3];
+      const sy = a[i3 + 1];
+      const sz = a[i3 + 2];
+      if (snowVel[i3 + 1] < 0 && sy > 0.2 && sy < H + 0.5) {
+        for (let c = 0; c < nCells; c++) {
+          const dy = sy - cellsY[c];
+          if (dy < 0.22 || dy > 0.56) continue;
+          const dx = sx - cellsX[c];
+          const dz = sz - cellsZ[c];
+          const r2 = dx * dx + dz * dz;
+          if (r2 < 0.23) {
+            if (Math.random() < 0.58) {
+              a[i3 + 1] = cellsY[c] + Math.sqrt(Math.max(0.04, 0.26 - r2));
+              snowVel[i3] = snowVel[i3 + 1] = snowVel[i3 + 2] = 0;
+              snowRest[i] = 2.5 + Math.random() * 3.5;
+            } else {
+              snowVel[i3] = (Math.random() - 0.5) * 1.4;
+              snowVel[i3 + 1] = 0.75 + Math.random() * 0.85;
+              snowVel[i3 + 2] = (Math.random() - 0.5) * 1.4;
+            }
+            break;
+          }
+        }
+      }
+
+      if (a[i3 + 1] < -1.0) {
+        a[i3] = (Math.random() - 0.5) * (W + 2);
+        a[i3 + 1] = H + 1 + Math.random() * 3.5;
+        a[i3 + 2] = (Math.random() - 0.5) * D;
+        snowVel[i3] = 0;
+        snowVel[i3 + 1] = -snowSpeed[i];
+        snowVel[i3 + 2] = 0;
+      }
     }
     p.needsUpdate = true;
 
@@ -770,6 +868,7 @@ function tick() {
     sparkGeo.attributes.color.needsUpdate = true;
   }
 
+  renderer.shadowMap.needsUpdate = true;
   renderer.setScissor(0, 0, innerWidth, innerHeight);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.setClearColor('#000000', 1);

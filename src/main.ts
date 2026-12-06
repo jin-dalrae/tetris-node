@@ -43,6 +43,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.setScissorTest(true);
 document.body.appendChild(renderer.domElement);
 
@@ -63,18 +66,25 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 scene.background = new THREE.Color('#000000');
 
-// Subtle perspective camera: front face of the 10×10×10 cube fills the viewport edge-to-edge,
-// while deeper cushions naturally recede in size for crisp 3D depth without fog or shadows.
-const FOV = 26;
-const DIST = D / 2 + (H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+// Subtle 16° perspective camera: fills the 10×10 face edge-to-edge with zero margin
+// while giving natural 3D depth inside the box, paired with light shadows and gentle fog.
+const FOV = 16;
+const DIST = (H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2)) - 1.4;
+scene.fog = new THREE.Fog('#000000', DIST - D / 2 + 1.5, DIST + D / 2 + 16);
 
-scene.add(new THREE.HemisphereLight('#fff7eb', '#4c3654', 1.35));
-const key = new THREE.DirectionalLight('#fff0da', 1.85);
+scene.add(new THREE.HemisphereLight('#fff7eb', '#3b2945', 1.18));
+const key = new THREE.DirectionalLight('#fff0da', 2.0);
 key.position.set(8, 19, 11);
 key.target.position.set(0, 4, 0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.035;
+key.shadow.radius = 5;
 scene.add(key, key.target);
 
-const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
+const fill = new THREE.DirectionalLight('#d8e6ff', 0.48);
 fill.position.set(-10, 8, -9);
 scene.add(fill);
 
@@ -237,28 +247,38 @@ const dot = canvasTexture(64, 64, (g) => {
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
 });
-interface Snow { points: THREE.Points; speed: Float32Array; phase: Float32Array; scale: number }
+interface Snow {
+  points: THREE.Points;
+  speed: Float32Array;
+  phase: Float32Array;
+  vel: Float32Array;
+  rest: Float32Array;
+  scale: number;
+}
 function makeSnow(count: number, scale: number, opacity: number): Snow {
   const pos = new Float32Array(count * 3);
   const speed = new Float32Array(count);
   const phase = new Float32Array(count);
+  const vel = new Float32Array(count * 3);
+  const rest = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    pos[i * 3] = (rand() - 0.5) * 24;
-    pos[i * 3 + 1] = rand() * 20 - 2;
-    pos[i * 3 + 2] = (rand() - 0.5) * 24;
-    speed[i] = 0.4 + rand() * 0.6;
+    pos[i * 3] = (rand() - 0.5) * 14;
+    pos[i * 3 + 1] = rand() * 16 - 1;
+    pos[i * 3 + 2] = (rand() - 0.5) * 14;
+    speed[i] = 0.45 + rand() * 0.65;
     phase[i] = rand() * 100;
+    vel[i * 3 + 1] = -speed[i];
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const points = new THREE.Points(
     g,
-    new THREE.PointsMaterial({ map: dot, color: '#ffffff', transparent: true, opacity, depthWrite: false }),
+    new THREE.PointsMaterial({ map: dot, color: '#ffffff', transparent: true, opacity, depthWrite: false, sizeAttenuation: false }),
   );
   scene.add(points);
-  return { points, speed, phase, scale };
+  return { points, speed, phase, vel, rest, scale };
 }
-const snows = [makeSnow(700, 1, 0.75), makeSnow(260, 1.9, 0.9)];
+const snows = [makeSnow(750, 1.0, 0.72), makeSnow(280, 1.55, 0.85)];
 
 const SPARKS = 900;
 const spark = {
@@ -277,6 +297,7 @@ const sparkMat = new THREE.PointsMaterial({
   vertexColors: true,
   transparent: true,
   blending: THREE.AdditiveBlending,
+  sizeAttenuation: false,
   depthWrite: false,
   fog: false,
 });
@@ -706,8 +727,8 @@ function layout() {
     v.cam.updateProjectionMatrix();
   }
   const px = Math.min(...views.map((v) => Math.min(v.w, v.h))) * renderer.getPixelRatio();
-  for (const s of snows) (s.points.material as THREE.PointsMaterial).size = (px / 260) * s.scale;
-  sparkMat.size = px / 150;
+  for (const s of snows) (s.points.material as THREE.PointsMaterial).size = (px / 480) * s.scale;
+  sparkMat.size = px / 220;
 }
 addEventListener('resize', layout);
 layout();
@@ -779,13 +800,101 @@ function tick() {
       }
     }
 
+    // Update cushion cell centers so snowflakes can softly bounce off and settle on cushions.
+    const tmpVec = new CANNON.Vec3();
+    const cellsX: number[] = [];
+    const cellsY: number[] = [];
+    const cellsZ: number[] = [];
+    for (const b of blobs) {
+      b.body.updateAABB();
+      for (let j = 0; j < b.body.shapeOffsets.length; j++) {
+        b.body.pointToWorldFrame(b.body.shapeOffsets[j], tmpVec);
+        cellsX.push(tmpVec.x);
+        cellsY.push(tmpVec.y);
+        cellsZ.push(tmpVec.z);
+      }
+    }
+    const nCells = cellsX.length;
+
+    const sdt = dt * SPEED;
     for (const s of snows) {
       const p = s.points.geometry.attributes.position as THREE.BufferAttribute;
       const a = p.array as Float32Array;
+      const v = s.vel;
+      const rest = s.rest;
       for (let i = 0; i < s.speed.length; i++) {
-        a[i * 3 + 1] -= s.speed[i] * dt * SPEED;
-        a[i * 3] += Math.sin(t * 0.7 + s.phase[i]) * 0.004;
-        if (a[i * 3 + 1] < -1.5) a[i * 3 + 1] += 21;
+        const i3 = i * 3;
+        if (rest[i] > 0) {
+          rest[i] -= sdt;
+          let supported = false;
+          const sx = a[i3];
+          const sy = a[i3 + 1];
+          const sz = a[i3 + 2];
+          for (let c = 0; c < nCells; c++) {
+            const dy = sy - cellsY[c];
+            if (dy < 0.2 || dy > 0.65) continue;
+            const dx = sx - cellsX[c];
+            const dz = sz - cellsZ[c];
+            if (dx * dx + dz * dz < 0.26) {
+              supported = true;
+              break;
+            }
+          }
+          if (rest[i] <= 0) {
+            a[i3] = (Math.random() - 0.5) * 14;
+            a[i3 + 1] = H + 1.5 + Math.random() * 4;
+            a[i3 + 2] = (Math.random() - 0.5) * 14;
+            v[i3] = 0;
+            v[i3 + 1] = -s.speed[i];
+            v[i3 + 2] = 0;
+            rest[i] = 0;
+          } else if (!supported) {
+            rest[i] = 0;
+            v[i3 + 1] = -s.speed[i];
+          }
+          continue;
+        }
+
+        v[i3] *= 0.94;
+        v[i3 + 2] *= 0.94;
+        v[i3 + 1] += (-s.speed[i] - v[i3 + 1]) * Math.min(1, sdt * 3.5);
+        a[i3] += (v[i3] + Math.sin(t * 0.7 + s.phase[i]) * 0.22) * sdt;
+        a[i3 + 1] += v[i3 + 1] * sdt;
+        a[i3 + 2] += v[i3 + 2] * sdt;
+
+        const sx = a[i3];
+        const sy = a[i3 + 1];
+        const sz = a[i3 + 2];
+        if (v[i3 + 1] < 0 && sy > 0.2 && sy < H + 0.5 && Math.abs(sx) < W / 2 && Math.abs(sz) < D / 2) {
+          for (let c = 0; c < nCells; c++) {
+            const dy = sy - cellsY[c];
+            if (dy < 0.22 || dy > 0.56) continue;
+            const dx = sx - cellsX[c];
+            const dz = sz - cellsZ[c];
+            const r2 = dx * dx + dz * dz;
+            if (r2 < 0.23) {
+              if (Math.random() < 0.58) {
+                a[i3 + 1] = cellsY[c] + Math.sqrt(Math.max(0.04, 0.26 - r2));
+                v[i3] = v[i3 + 1] = v[i3 + 2] = 0;
+                rest[i] = 2.5 + Math.random() * 3.5;
+              } else {
+                v[i3] = (Math.random() - 0.5) * 1.4;
+                v[i3 + 1] = 0.75 + Math.random() * 0.85;
+                v[i3 + 2] = (Math.random() - 0.5) * 1.4;
+              }
+              break;
+            }
+          }
+        }
+
+        if (a[i3 + 1] < -1.0) {
+          a[i3] = (Math.random() - 0.5) * 14;
+          a[i3 + 1] = H + 1.5 + Math.random() * 4;
+          a[i3 + 2] = (Math.random() - 0.5) * 14;
+          v[i3] = 0;
+          v[i3 + 1] = -s.speed[i];
+          v[i3 + 2] = 0;
+        }
       }
       p.needsUpdate = true;
     }
@@ -808,6 +917,7 @@ function tick() {
     sparkGeo.attributes.color.needsUpdate = true;
   }
 
+  renderer.shadowMap.needsUpdate = true;
   for (const v of views) {
     renderer.setViewport(v.x, v.y, v.w, v.h);
     renderer.setScissor(v.x, v.y, v.w, v.h);

@@ -15,7 +15,7 @@ Soft, stuffed-felt 3D polycube cushions tumble from the sky, spin freely in 3D, 
 
 - **Stuffed-felt 3D cushions:** Each piece is built from a true 3D polycube (tripods, left/right screws, 3D arches, stairs, snakes, bends) merged into a single watertight outer shell and Laplacian-smoothed into a plump, foldless plush pillow with breathing space between pieces.
 - **Custom Three.js plush shader (Jewel-Tone Velvet):** Procedural multi-scale wool-felt fiber noise, downy Fresnel rim fuzz, rich shadow contrast, and continuous 3D candy-cane stripes in deep ruby, emerald, midnight teal-blue, burnished gold, plum, and warm champagne against a pure void-black `#000000` LED background with falling snow.
-- **Four cube faces with subtle perspective:** Four cameras (`front`, `right`, `back`, `left`) look straight into the 10 × 10 × 10 well with gentle 26° perspective, framed edge-to-edge in 1280 × 1280 squares with zero HUD text, giving natural 3D depth inside the box against a crisp void-black background.
+- **Four cube faces with subtle perspective & interactive snow:** Four cameras (`front`, `right`, `back`, `left`) look straight into the 10 × 10 × 10 well with gentle 16° perspective, light soft shadows, and subtle depth fog, framed edge-to-edge in 1280 × 1280 squares with zero HUD text. Fine snowflakes bounce off and briefly dust the tops of the cushions as they fall.
 
 ## Physics, World-Clock Sync & Loop
 
