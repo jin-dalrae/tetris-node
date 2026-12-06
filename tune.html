@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cushion Tetris 3D — Camera Tuner</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #0a0a0d;
+        color: #f4ece0;
+        font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        height: 100%;
+      }
+      @media (max-width: 900px) {
+        .wrap { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+      }
+      .stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: #000;
+        min-height: 0;
+      }
+      iframe {
+        width: min(100%, calc(100vh - 36px));
+        aspect-ratio: 1 / 1;
+        border: 1px solid #26242d;
+        border-radius: 6px;
+        background: #000;
+      }
+      iframe.strip {
+        width: 100%;
+        aspect-ratio: 4 / 1;
+      }
+      .panel {
+        padding: 20px;
+        overflow-y: auto;
+        border-left: 1px solid #222029;
+        background: #111016;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      h1 { margin: 0; font-size: 18px; font-weight: 650; }
+      .sub { margin: 2px 0 0; color: #a79db0; font-size: 12.5px; }
+      .section-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: #9b8fa6;
+        margin-bottom: 8px;
+      }
+      .presets, .views {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .views { grid-template-columns: repeat(5, 1fr); }
+      button {
+        appearance: none;
+        border: 1px solid #2c2836;
+        background: #1b1824;
+        color: #f4ece0;
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        cursor: pointer;
+        text-align: left;
+      }
+      button:hover { background: #262133; border-color: #4a405c; }
+      button.active { background: #9e1432; border-color: #d94162; color: #fff; }
+      .views button { text-align: center; padding: 6px 4px; font-size: 12px; }
+      .preset-meta { display: block; font-size: 11px; color: #b7abc2; margin-top: 2px; }
+      .control { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+      .control-head { display: flex; justify-content: space-between; font-size: 13px; }
+      .val { font-family: ui-monospace, Menlo, monospace; color: #ffdd85; }
+      input[type="range"] { width: 100%; accent-color: #e04f6d; }
+      .hint { font-size: 11.5px; color: #8c8197; }
+      .url-box {
+        background: #09080c;
+        border: 1px solid #262230;
+        border-radius: 6px;
+        padding: 8px 10px;
+        font: 11.5px/1.4 ui-monospace, Menlo, monospace;
+        color: #d8cee2;
+        word-break: break-all;
+      }
+      .actions { display: flex; gap: 8px; margin-top: 8px; }
+      .actions button { flex: 1; text-align: center; font-weight: 600; }
+      .actions button.primary { background: #0e6b4e; border-color: #1c9670; }
+      .actions button.primary:hover { background: #12805e; }
+      .status { font-size: 12px; color: #56cc9d; min-height: 16px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="stage">
+        <iframe id="frame" title="Live cube camera preview"></iframe>
+      </div>
+      <div class="panel">
+        <div>
+          <h1>Cube Camera Tuner</h1>
+          <p class="sub">Adjust elevation, perspective, and framing live. Existing URLs stay untouched until you copy or apply a preset.</p>
+        </div>
+
+        <div>
+          <div class="section-label">Presets</div>
+          <div class="presets" id="presets"></div>
+        </div>
+
+        <div>
+          <div class="section-label">Camera Controls</div>
+
+          <div class="control">
+            <div class="control-head">
+              <span>Elevation (look-down angle)</span>
+              <span class="val" id="v-elev"></span>
+            </div>
+            <input id="elev" type="range" min="-25" max="40" step="1" />
+            <span class="hint">Positive = camera raised, looking down into the cushion pile</span>
+          </div>
+
+          <div class="control">
+            <div class="control-head">
+              <span>Perspective FOV</span>
+              <span class="val" id="v-fov"></span>
+            </div>
+            <input id="fov" type="range" min="5" max="45" step="1" />
+            <span class="hint">Higher = stronger 3D depth recession from front to back</span>
+          </div>
+
+          <div class="control">
+            <div class="control-head">
+              <span>Look-at height (Y)</span>
+              <span class="val" id="v-lookY"></span>
+            </div>
+            <input id="lookY" type="range" min="1.5" max="7.5" step="0.1" />
+            <span class="hint">Lower aims closer to the ground pile; 5.0 is cube center</span>
+          </div>
+
+          <div class="control">
+            <div class="control-head">
+              <span>Zoom / framing</span>
+              <span class="val" id="v-zoom"></span>
+            </div>
+            <input id="zoom" type="range" min="0.75" max="1.35" step="0.01" />
+            <span class="hint">1.00 fits the front face edge-to-edge; higher zooms in</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Preview Face</div>
+          <div class="views" id="views">
+            <button data-v="front" class="active">Front</button>
+            <button data-v="right">Right</button>
+            <button data-v="back">Back</button>
+            <button data-v="left">Left</button>
+            <button data-v="all">All 4</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Ready-to-Use URL (with these settings)</div>
+          <div class="url-box" id="url-out"></div>
+          <div class="actions">
+            <button id="copy-url" class="primary">Copy URL</button>
+            <button id="open-url">Open</button>
+            <button id="copy-params">Copy values</button>
+          </div>
+          <div class="status" id="status"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const PRESETS = [
+        { name: 'Current (Level)', meta: 'fov 11° · elev 0°', fov: 11, elev: 0, lookY: 5.0, zoom: 1.0 },
+        { name: 'Gentle Look-Down', meta: 'fov 18° · elev +14°', fov: 18, elev: 14, lookY: 4.2, zoom: 1.04 },
+        { name: 'Toy-Box Depth', meta: 'fov 26° · elev +22°', fov: 26, elev: 22, lookY: 3.8, zoom: 1.08 },
+        { name: 'Architectural', meta: 'fov 8° · elev +8°', fov: 8, elev: 8, lookY: 4.6, zoom: 1.0 },
+      ];
+
+      const state = { fov: 18, elev: 14, lookY: 4.2, zoom: 1.04, view: 'front' };
+      const frame = document.getElementById('frame');
+      const statusEl = document.getElementById('status');
+      const urlOut = document.getElementById('url-out');
+      const presetsEl = document.getElementById('presets');
+
+      const inputs = {
+        elev: document.getElementById('elev'),
+        fov: document.getElementById('fov'),
+        lookY: document.getElementById('lookY'),
+        zoom: document.getElementById('zoom'),
+      };
+
+      function paramQuery() {
+        return `fov=${state.fov}&elev=${state.elev}&lookY=${state.lookY.toFixed(1)}&zoom=${state.zoom.toFixed(2)}`;
+      }
+
+      function buildShareUrl() {
+        const origin = location.origin;
+        const viewToSurface = { front: 'cube-1', right: 'cube-2', back: 'cube-3', left: 'cube-4' };
+        if (state.view === 'all') {
+          return `${origin}/side?clean&${paramQuery()}`;
+        }
+        return `${origin}/live?surface=${viewToSurface[state.view]}&${paramQuery()}`;
+      }
+
+      function syncUI() {
+        inputs.elev.value = String(state.elev);
+        inputs.fov.value = String(state.fov);
+        inputs.lookY.value = String(state.lookY);
+        inputs.zoom.value = String(state.zoom);
+        document.getElementById('v-elev').textContent = `${state.elev > 0 ? '+' : ''}${state.elev}°`;
+        document.getElementById('v-fov').textContent = `${state.fov}°`;
+        document.getElementById('v-lookY').textContent = state.lookY.toFixed(1);
+        document.getElementById('v-zoom').textContent = `${state.zoom.toFixed(2)}×`;
+        urlOut.textContent = buildShareUrl();
+      }
+
+      function pushCamera() {
+        syncUI();
+        if (frame.contentWindow) {
+          frame.contentWindow.postMessage(
+            { type: 'camera', fov: state.fov, elev: state.elev, lookY: state.lookY, zoom: state.zoom },
+            location.origin,
+          );
+        }
+      }
+
+      function loadFrame() {
+        frame.classList.toggle('strip', state.view === 'all');
+        const viewParam = state.view === 'all' ? '' : `&view=${state.view}`;
+        frame.src = `side.html?clean&nosync&start=25${viewParam}&${paramQuery()}`;
+      }
+
+      PRESETS.forEach((p, idx) => {
+        const btn = document.createElement('button');
+        btn.innerHTML = `${p.name}<span class="preset-meta">${p.meta}</span>`;
+        if (idx === 1) btn.classList.add('active');
+        btn.addEventListener('click', () => {
+          presetsEl.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          Object.assign(state, { fov: p.fov, elev: p.elev, lookY: p.lookY, zoom: p.zoom });
+          pushCamera();
+        });
+        presetsEl.appendChild(btn);
+      });
+
+      for (const [key, el] of Object.entries(inputs)) {
+        el.addEventListener('input', () => {
+          presetsEl.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+          state[key] = Number(el.value);
+          pushCamera();
+        });
+      }
+
+      document.getElementById('views').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-v]');
+        if (!btn) return;
+        document.querySelectorAll('#views button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.view = btn.dataset.v;
+        syncUI();
+        loadFrame();
+      });
+
+      function flash(msg) {
+        statusEl.textContent = msg;
+        clearTimeout(flash._t);
+        flash._t = setTimeout(() => { statusEl.textContent = ''; }, 2400);
+      }
+
+      document.getElementById('copy-url').addEventListener('click', () => {
+        navigator.clipboard?.writeText(buildShareUrl());
+        flash('Copied URL to clipboard');
+      });
+
+      document.getElementById('open-url').addEventListener('click', () => {
+        window.open(buildShareUrl(), '_blank', 'noopener');
+      });
+
+      document.getElementById('copy-params').addEventListener('click', () => {
+        const txt = `fov=${state.fov}, elev=${state.elev}, lookY=${state.lookY.toFixed(1)}, zoom=${state.zoom.toFixed(2)}`;
+        navigator.clipboard?.writeText(txt);
+        flash(`Copied: ${txt}`);
+      });
+
+      syncUI();
+      loadFrame();
+    </script>
+  </body>
+</html>

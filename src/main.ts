@@ -66,11 +66,12 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 scene.background = new THREE.Color('#000000');
 
-// Subtle 11° perspective camera: front face spans the full 10×10 well (zero side cropping)
-// while deeper cushions gently recede (~84% at the back) for natural 3D depth with light shadows and fog.
-const FOV = 11;
-const DIST = D / 2 + (H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-scene.fog = new THREE.Fog('#000000', DIST - D / 2 + 1.5, DIST + D / 2 + 16);
+// Tunable perspective camera: defaults to level 11° spanning the full 10×10 front face (zero side cropping).
+// Optional query params (?fov=, ?elev=, ?lookY=, ?zoom=) or postMessage from /tune adjust the viewpoint live.
+let camFov = Math.min(70, Math.max(4, Number(params.get('fov') ?? 11) || 11));
+let camElev = Math.min(60, Math.max(-45, Number(params.get('elev') ?? 0) || 0));
+let camLookY = Number.isFinite(Number(params.get('lookY'))) && params.has('lookY') ? Number(params.get('lookY')) : H / 2;
+let camZoom = Math.min(2.5, Math.max(0.4, Number(params.get('zoom') ?? 1) || 1));
 
 scene.add(new THREE.HemisphereLight('#fff7eb', '#3b2945', 1.18));
 const key = new THREE.DirectionalLight('#fff0da', 2.0);
@@ -89,8 +90,7 @@ const fill = new THREE.DirectionalLight('#d8e6ff', 0.48);
 fill.position.set(-10, 8, -9);
 scene.add(fill);
 
-// ---------- cameras (subtle perspective for natural 3D depth inside the 10×10×10 box) ----------
-const CY = H / 2;
+// ---------- cameras (tunable perspective for natural 3D depth inside the 10×10×10 box) ----------
 /** The four faces of the LED cube, each looking straight in at the well. */
 const SIDES = [
   { name: 'front', dir: [0, 1] },
@@ -98,11 +98,36 @@ const SIDES = [
   { name: 'back', dir: [0, -1] },
   { name: 'left', dir: [-1, 0] },
 ].map(({ name, dir: [dx, dz] }, i) => {
-  const cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120);
-  cam.position.set(dx * DIST, CY, dz * DIST);
-  cam.lookAt(0, CY, 0);
+  const cam = new THREE.PerspectiveCamera(camFov, 1, 0.1, 200);
   cam.layers.enable(i + 1);
   return { name, cam, dx, dz, layer: i + 1 };
+});
+
+function applyCameraParams() {
+  const dist = (D / 2 + (H / 2) / Math.tan(THREE.MathUtils.degToRad(camFov / 2))) / camZoom;
+  const rad = THREE.MathUtils.degToRad(camElev);
+  const horiz = dist * Math.cos(rad);
+  const vert = dist * Math.sin(rad);
+  scene.fog = new THREE.Fog('#000000', Math.max(1, dist - D / 2 + 1.5), dist + D / 2 + 16);
+  for (const s of SIDES) {
+    s.cam.fov = camFov;
+    s.cam.far = Math.max(120, dist + 60);
+    s.cam.position.set(s.dx * horiz, camLookY + vert, s.dz * horiz);
+    s.cam.lookAt(0, camLookY, 0);
+    s.cam.updateProjectionMatrix();
+  }
+}
+applyCameraParams();
+
+addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  const d = e.data;
+  if (!d || d.type !== 'camera') return;
+  if (typeof d.fov === 'number' && Number.isFinite(d.fov)) camFov = Math.min(70, Math.max(4, d.fov));
+  if (typeof d.elev === 'number' && Number.isFinite(d.elev)) camElev = Math.min(60, Math.max(-45, d.elev));
+  if (typeof d.lookY === 'number' && Number.isFinite(d.lookY)) camLookY = d.lookY;
+  if (typeof d.zoom === 'number' && Number.isFinite(d.zoom)) camZoom = Math.min(2.5, Math.max(0.4, d.zoom));
+  applyCameraParams();
 });
 
 // ---------- materials (custom Three.js plush / wool-felt shader) ----------

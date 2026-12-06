@@ -9,6 +9,7 @@ export default defineConfig({
         side: resolve(__dirname, 'side.html'),
         wall: resolve(__dirname, 'wall.html'),
         live: resolve(__dirname, 'live.html'),
+        tune: resolve(__dirname, 'tune.html'),
       },
     },
   },

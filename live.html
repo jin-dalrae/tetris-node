@@ -16,7 +16,7 @@
         var view = (params.get('view') || '').toLowerCase();
         var out = new URLSearchParams();
         out.set('clean', '');
-        ['palette', 'interval', 'speed', 'start', 'seed', 'epoch', 'nosync'].forEach(function (k) {
+        ['palette', 'interval', 'speed', 'start', 'seed', 'epoch', 'nosync', 'fov', 'elev', 'lookY', 'zoom'].forEach(function (k) {
           if (params.has(k)) out.set(k, params.get(k));
         });
 
