@@ -12,15 +12,15 @@
     <script>
       (function () {
         var params = new URLSearchParams(location.search);
-        var screen = (params.get('screen') || '').toLowerCase();
+        var surface = (params.get('surface') || params.get('screen') || '').toLowerCase();
         var view = (params.get('view') || '').toLowerCase();
         var out = new URLSearchParams();
         out.set('clean', '');
-        ['palette', 'interval', 'speed', 'start', 'seed', 'epoch'].forEach(function (k) {
+        ['palette', 'interval', 'speed', 'start', 'seed', 'epoch', 'nosync'].forEach(function (k) {
           if (params.has(k)) out.set(k, params.get(k));
         });
 
-        var screenToView = {
+        var surfaceToView = {
           'cube-1': 'front',
           'cube-2': 'right',
           'cube-3': 'back',
@@ -28,10 +28,10 @@
         };
 
         var target;
-        if (screen === 'entrance-led' || screen === 'wall') {
+        if (surface === 'entrance-led' || surface === 'wall') {
           target = 'wall.html';
-        } else if (screenToView[screen]) {
-          out.set('view', screenToView[screen]);
+        } else if (surfaceToView[surface]) {
+          out.set('view', surfaceToView[surface]);
           target = 'side.html';
         } else if (view === 'front' || view === 'right' || view === 'back' || view === 'left') {
           out.set('view', view);
