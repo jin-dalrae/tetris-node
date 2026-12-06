@@ -51,7 +51,7 @@ document.getElementById('open-strip')!.addEventListener('click', () => {
 
 for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-side]')) {
   const side = a.dataset.side!;
-  a.href = sideUrl(Date.now(), side);
+  a.href = `side.html?clean&view=${side}`;
   a.addEventListener('click', (e) => {
     e.preventDefault();
     openWindow(sideUrl((runEpoch ??= nextEpoch()), side), `cube-${side}`, PX, PX, SIDES.indexOf(side as never) * PX);

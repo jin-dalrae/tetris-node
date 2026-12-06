@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Color } from './script';
 
 const params = new URLSearchParams(location.search);
@@ -74,8 +73,8 @@ const fill = new THREE.DirectionalLight('#d8e6ff', 0.55);
 fill.position.set(-14, 8, 10);
 scene.add(fill);
 
-// ---------- orthographic camera (exact 8640 × 2448 aspect) ----------
-const FRAME_H = H + 0.25;
+// ---------- orthographic camera (exact 8640 × 2448 aspect, edge to edge) ----------
+const FRAME_H = H;
 const FRAME_W = FRAME_H * WALL_ASPECT;
 const CY = H / 2;
 const cam = new THREE.OrthographicCamera(-FRAME_W / 2, FRAME_W / 2, FRAME_H / 2, -FRAME_H / 2, 0.1, 80);
@@ -211,23 +210,7 @@ for (const [k, [col, fuzz, stripe]] of Object.entries(activePalette)) {
   MATERIALS[Number(k)] = plushMaterial(col, fuzz, stripe ? { stripeHex: stripe } : {});
 }
 
-// ---------- set dressing ----------
-const floor = new THREE.Mesh(
-  new RoundedBoxGeometry(W + 1.2, 0.7, D + 1.0, 4, 0.28),
-  new THREE.MeshPhysicalMaterial({ color: '#f3f1f7', roughness: 0.94, sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
-);
-floor.position.y = -0.35;
-floor.receiveShadow = true;
-scene.add(floor);
-
-// Subtle back-wall grid.
-const gridPts: number[] = [];
-for (let x = -Math.floor(W / 2); x <= Math.floor(W / 2); x++) gridPts.push(x, 0, -D / 2 - 0.15, x, H, -D / 2 - 0.15);
-for (let y = 0; y <= H; y++) gridPts.push(-W / 2, y, -D / 2 - 0.15, W / 2, y, -D / 2 - 0.15);
-const gridGeo = new THREE.BufferGeometry();
-gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
-scene.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: '#9eb3e0', transparent: true, opacity: 0.06 })));
-
+// ---------- particles: snow + sparkles ----------
 const dotTex = canvasTexture(64, 64, (g) => {
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)');

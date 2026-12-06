@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { D, H, ORIENTATIONS, W } from './game';
 import { Color } from './script';
 
@@ -14,14 +13,14 @@ const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
  *  In clean exhibition mode without an explicit epoch, align to a periodic 10-minute UTC window
  *  so independently opened or reloaded cube faces always share the same simulation state. */
 const SYNC_PERIOD_MS = 600_000;
-const AUTO_SYNC = !params.has('epoch') && params.has('clean') && START === 0 && !params.has('nosync');
+const VIEW = params.get('view'); // front | right | back | left; all four side by side when absent
+const AUTO_SYNC = !params.has('epoch') && (params.has('clean') || VIEW !== null) && START === 0 && !params.has('nosync');
 let syncWindow = AUTO_SYNC ? Math.floor(Date.now() / SYNC_PERIOD_MS) : 0;
 let epochMs: number | null = params.has('epoch')
   ? Number(params.get('epoch'))
   : AUTO_SYNC
     ? syncWindow * SYNC_PERIOD_MS
     : null;
-const VIEW = params.get('view'); // front | right | back | left; all four side by side when absent
 if (params.has('clean')) document.body.classList.add('clean');
 
 const BASE_SEED = Number(params.get('seed') ?? 2612) >>> 0;
@@ -88,8 +87,8 @@ fill.position.set(-10, 8, -9);
 scene.add(fill);
 
 // ---------- cameras (orthographic, no perspective) ----------
-/** Visible height: the 10×10 face plus a hairline margin. */
-const FRAME = H + 0.3;
+/** Visible height: the exact 10×10 face edge to edge with no margin. */
+const FRAME = H;
 const CY = H / 2;
 /** The four faces of the LED cube, each looking straight in at the well. */
 const SIDES = [
@@ -239,36 +238,7 @@ for (const [k, [col, fuzz, stripe]] of Object.entries(activePalette)) {
   MATERIALS[Number(k)] = plushMaterial(col, fuzz, stripe ? { stripeHex: stripe } : {});
 }
 
-// ---------- set dressing ----------
-const floor = new THREE.Mesh(
-  new RoundedBoxGeometry(W + 0.9, 0.7, D + 0.9, 4, 0.3),
-  new THREE.MeshPhysicalMaterial({ color: '#f3f1f7', roughness: 0.94, sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
-);
-floor.position.y = -0.35;
-floor.receiveShadow = true;
-scene.add(floor);
-
-const frame = new THREE.LineSegments(
-  new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, D)),
-  new THREE.LineBasicMaterial({ color: '#ffe5b4', transparent: true, opacity: 0.18 }),
-);
-frame.position.y = H / 2;
-scene.add(frame);
-
-/** Faint grid on the far wall of each face, seen only by that face's camera. */
-for (const { dx, dz, layer } of SIDES) {
-  const pts: number[] = [];
-  const wall = (u: number, y: number) =>
-    dz ? [u, y, -dz * D / 2] : [-dx * W / 2, y, u];
-  for (let i = 0; i <= W; i++) pts.push(...wall(i - W / 2, 0), ...wall(i - W / 2, H));
-  for (let y = 0; y <= H; y++) pts.push(...wall(-W / 2, y), ...wall(W / 2, y));
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#b8cff0', transparent: true, opacity: 0.05 }));
-  grid.layers.set(layer);
-  scene.add(grid);
-}
-
+// ---------- particles: snow + sparkles ----------
 const dot = canvasTexture(64, 64, (g) => {
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
@@ -277,8 +247,6 @@ const dot = canvasTexture(64, 64, (g) => {
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
 });
-
-// ---------- particles: snow + sparkles ----------
 interface Snow { points: THREE.Points; speed: Float32Array; phase: Float32Array; scale: number }
 function makeSnow(count: number, scale: number, opacity: number): Snow {
   const pos = new Float32Array(count * 3);
