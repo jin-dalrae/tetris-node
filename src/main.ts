@@ -66,10 +66,10 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 scene.background = new THREE.Color('#000000');
 
-// Subtle 16° perspective camera: fills the 10×10 face edge-to-edge with zero margin
-// while giving natural 3D depth inside the box, paired with light shadows and gentle fog.
-const FOV = 16;
-const DIST = (H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2)) - 1.4;
+// Subtle 11° perspective camera: front face spans the full 10×10 well (zero side cropping)
+// while deeper cushions gently recede (~84% at the back) for natural 3D depth with light shadows and fog.
+const FOV = 11;
+const DIST = D / 2 + (H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 scene.fog = new THREE.Fog('#000000', DIST - D / 2 + 1.5, DIST + D / 2 + 16);
 
 scene.add(new THREE.HemisphereLight('#fff7eb', '#3b2945', 1.18));
@@ -98,7 +98,7 @@ const SIDES = [
   { name: 'back', dir: [0, -1] },
   { name: 'left', dir: [-1, 0] },
 ].map(({ name, dir: [dx, dz] }, i) => {
-  const cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
+  const cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120);
   cam.position.set(dx * DIST, CY, dz * DIST);
   cam.lookAt(0, CY, 0);
   cam.layers.enable(i + 1);
