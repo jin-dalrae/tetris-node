@@ -11,11 +11,13 @@ A generative Christmas 3D art installation built for **NODE** in Palo Alto (**Hu
 
 ## Concept & Visuals
 
-Soft, stuffed-felt 3D polycube cushions tumble from the sky, spin freely in 3D, bounce off each other, and pile up organically inside a 10 × 10 × 10 open-top cube (and a 3-deep 8640 × 2448 Entrance wall).
+What happens when Tetris lets go of the grid? Soft, stuffed-felt 3D cushions in jewel-tone holiday velvet tumble freely from the sky, bounce off one another, and pile into a cozy winter heap while fine snow drifts and settles across their folds.
+
+This year's Christmas gifts are stacking here not for you to carry home, but as a reminder that you don't have to fit into a mold or clear every row. If Tetris blocks were our holiday gifts, they would spin freely, bounce softly off each other, and land wherever gravity takes them. Don't try to match them—watching the cushions stack irregularly and letting go of the urge to make everything line up, somewhere you can truly rest, is this Christmas gift from me and NODE.
 
 - **Stuffed-felt 3D cushions:** Each piece is built from a true 3D polycube (tripods, left/right screws, 3D arches, stairs, snakes, bends) merged into a single watertight outer shell and Laplacian-smoothed into a plump, foldless plush pillow with breathing space between pieces.
 - **Custom Three.js plush shader (Jewel-Tone Velvet):** Procedural multi-scale wool-felt fiber noise, downy Fresnel rim fuzz, rich shadow contrast, and continuous 3D candy-cane stripes in deep ruby, emerald, midnight teal-blue, burnished gold, plum, and warm champagne against a pure void-black `#000000` LED background with falling snow.
-- **Four cube faces with subtle perspective & interactive snow:** Four cameras (`front`, `right`, `back`, `left`) look straight into the 10 × 10 × 10 well with gentle 16° perspective, light soft shadows, and subtle depth fog, framed edge-to-edge in 1280 × 1280 squares with zero HUD text. Fine snowflakes bounce off and briefly dust the tops of the cushions as they fall.
+- **Four cube faces with subtle perspective & interactive snow:** Four cameras (`front`, `right`, `back`, `left`) look straight into the 10 × 10 × 10 well with gentle 11° perspective, light soft shadows, and subtle depth fog, framed edge-to-edge in 1280 × 1280 squares with zero HUD text. Fine snowflakes bounce off and briefly dust the tops of the cushions as they fall.
 
 ## Physics, World-Clock Sync & Loop
 
