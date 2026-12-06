@@ -13,6 +13,7 @@ const W = H * WALL_ASPECT; // ~35.294 units wide, 10 units high, 3 units deep
 const INTERVAL = Number(params.get('interval') ?? 2.5);
 const SPEED = Number(params.get('speed') ?? 1);
 const START = Number(params.get('start') ?? 85); // half-stacked across the full 35×3 wall
+const RESTART_FILL = 20; // ~10% filled across the full 35×3 wall after a full-wall clear
 const PALETTE_NAME = (params.get('palette') ?? 'c').toLowerCase();
 const AUTO_SYNC = !params.has('epoch') && params.has('clean') && !params.has('nosync');
 let syncWindow = AUTO_SYNC ? Math.floor(worldNow() / SYNC_PERIOD_MS) : 0;
@@ -588,20 +589,39 @@ function popBlob(b: Blob, t: number, delay = 0) {
   popping.push(b);
 }
 
+let refillQueue: [number, number][] = [];
+
 function restart(t: number) {
   for (const b of blobs) popBlob(b, t, Math.max(0, (H + 2 - b.body.position.y) * 0.1) + rand() * 0.25);
   for (let y = 1; y < H + 1; y += 2.5) burst(0, y, 80, W * 0.9);
   blobs = [];
   spawned = 0;
   phase = 'play';
-  nextSpawn = t + 3.0;
+  // Rain ~10% filled (evenly spread across the 35×3 wall) right after the pop clears, keeping UTC simTime continuous.
+  refillQueue = [];
+  for (let i = 0; i < RESTART_FILL; i++) {
+    const u = (i + 0.5) / RESTART_FILL;
+    const lane = (i % 3) - 1;
+    refillQueue.push([(u - 0.5) * (W - 3.2) + (rand() - 0.5) * 1.4, lane * 0.92 + (rand() - 0.5) * 0.15]);
+  }
+  for (let i = refillQueue.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [refillQueue[i], refillQueue[j]] = [refillQueue[j], refillQueue[i]];
+  }
+  nextSpawn = t + 2.0;
 }
 
 function stepSim() {
   simTime += FIXED_DT;
   if (phase === 'play' && simTime >= nextSpawn) {
-    spawnCushion(simTime);
-    nextSpawn += INTERVAL;
+    if (refillQueue.length > 0) {
+      const [px, pz] = refillQueue.pop()!;
+      spawnCushion(simTime, px, pz);
+      nextSpawn += refillQueue.length > 0 ? 0.12 : INTERVAL;
+    } else {
+      spawnCushion(simTime);
+      nextSpawn += INTERVAL;
+    }
   }
   world.step(FIXED_DT);
   if (phase === 'play' && spawned >= 35) {
@@ -699,6 +719,7 @@ function resetSimToEpochZero() {
   spawned = 0;
   lastColor = -1;
   colorBag = [];
+  refillQueue = [];
   phase = 'play';
   skipTo(START);
   warmupTime = simTime;
