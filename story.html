@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Story · Cushion Tetris 3D — Portfolio Case Study</title>
+    <style>
+      :root {
+        --bg: #07080d;
+        --surface: #0f1119;
+        --ink: #f5eedc;
+        --body: #d8d0be;
+        --dim: #9a9384;
+        --gold: #e8c26a;
+        --ruby: #d84355;
+        --line: rgba(245, 238, 220, 0.12);
+      }
+      * { box-sizing: border-box; }
+      html {
+        background: radial-gradient(ellipse at 50% -8%, #181a2b 0%, var(--bg) 52%, #040407 100%) fixed;
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 16px/1.75 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: var(--ink); text-decoration-color: rgba(232, 194, 106, 0.45); text-underline-offset: 3px; }
+      a:hover { color: var(--gold); }
+
+      /* Top bar */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 28px;
+        background: rgba(7, 8, 13, 0.82);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font: 600 13px/1 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--gold);
+        text-decoration: none;
+      }
+      .nav-right { display: flex; align-items: center; gap: 18px; font-size: 13.5px; }
+      .nav-right a { text-decoration: none; color: var(--dim); }
+      .nav-right a:hover { color: var(--ink); }
+      .lang-toggle {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .lang-toggle button {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--dim);
+        padding: 5px 11px;
+        font: 600 12px/1 inherit;
+        cursor: pointer;
+      }
+      .lang-toggle button.active {
+        background: var(--gold);
+        color: #14120c;
+      }
+
+      /* Container */
+      .container {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* Hero */
+      .hero {
+        padding: 84px 0 48px;
+        border-bottom: 1px solid var(--line);
+      }
+      .eyebrow {
+        margin: 0 0 18px;
+        color: var(--gold);
+        font: 12px/1.4 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0 0 20px;
+        font: 600 clamp(36px, 6.2vw, 66px)/1.08 Georgia, 'Times New Roman', serif;
+        letter-spacing: -0.015em;
+      }
+      .subtitle {
+        margin: 0;
+        max-width: 720px;
+        font-size: 19px;
+        line-height: 1.65;
+        color: var(--body);
+      }
+
+      .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 18px 24px;
+        margin-top: 40px;
+        padding-top: 28px;
+        border-top: 1px solid var(--line);
+      }
+      .meta-label {
+        font: 11px/1 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--dim);
+        margin-bottom: 6px;
+      }
+      .meta-val { font-size: 14.5px; color: var(--ink); line-height: 1.45; }
+
+      /* Artist Statement */
+      .statement {
+        margin: 56px 0;
+        padding: 36px 38px;
+        border-left: 3px solid var(--gold);
+        background: linear-gradient(135deg, rgba(232, 194, 106, 0.06), rgba(255, 255, 255, 0.015));
+        border-radius: 0 14px 14px 0;
+      }
+      .statement-tag {
+        font: 11px/1 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 14px;
+      }
+      .statement p {
+        margin: 0;
+        font: 400 18.5px/1.75 Georgia, 'Times New Roman', serif;
+        color: var(--ink);
+      }
+      .statement p + p { margin-top: 16px; }
+
+      /* Chapters */
+      section.chapter {
+        padding: 64px 0;
+        border-top: 1px solid var(--line);
+      }
+      .chapter-num {
+        font: 12px/1 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 10px;
+      }
+      h2 {
+        margin: 0 0 18px;
+        font: 600 clamp(26px, 3.6vw, 36px)/1.2 Georgia, 'Times New Roman', serif;
+        letter-spacing: -0.01em;
+      }
+      p { margin: 0 0 18px; color: var(--body); }
+      .prose { max-width: 720px; }
+
+      /* Dialogue quote callout */
+      .dialogue {
+        margin: 26px 0 30px;
+        padding: 18px 22px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        max-width: 720px;
+      }
+      .dialogue-who {
+        font: 11px/1 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--dim);
+        margin-bottom: 8px;
+      }
+      .dialogue blockquote {
+        margin: 0;
+        font: italic 16.5px/1.6 Georgia, serif;
+        color: var(--ink);
+      }
+
+      /* Figures & galleries */
+      figure {
+        margin: 30px 0;
+        padding: 0;
+      }
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: #000;
+      }
+      figcaption {
+        margin-top: 10px;
+        font-size: 13px;
+        color: var(--dim);
+        line-height: 1.5;
+      }
+      figcaption strong { color: var(--ink); font-weight: 600; }
+
+      .split-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+        margin: 30px 0;
+      }
+      .palette-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin: 30px 0;
+      }
+      .palette-card {
+        margin: 0;
+        position: relative;
+      }
+      .palette-card.selected img {
+        border-color: var(--gold);
+        box-shadow: 0 0 0 1px var(--gold), 0 12px 30px rgba(232, 194, 106, 0.16);
+      }
+      .badge {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(232, 194, 106, 0.16);
+        color: var(--gold);
+        font: 600 10.5px/1.2 ui-monospace, Menlo, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        vertical-align: middle;
+      }
+
+      /* Engineering cards */
+      .spec-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 16px;
+        margin: 28px 0;
+      }
+      .spec-card {
+        padding: 20px 22px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+      .spec-card h3 {
+        margin: 0 0 8px;
+        font: 600 15px/1.3 inherit;
+        color: var(--gold);
+      }
+      .spec-card p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--body);
+      }
+
+      /* Timeline list */
+      .timeline {
+        list-style: none;
+        padding: 0;
+        margin: 28px 0;
+        border-left: 1px solid var(--line);
+      }
+      .timeline li {
+        position: relative;
+        padding: 0 0 22px 24px;
+        font-size: 14.5px;
+        color: var(--body);
+      }
+      .timeline li:last-child { padding-bottom: 0; }
+      .timeline li::before {
+        content: '';
+        position: absolute;
+        left: -5px;
+        top: 7px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--gold);
+      }
+      .timeline strong { color: var(--ink); }
+
+      /* Live embed */
+      .live-embed {
+        margin: 30px 0;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        background: #000;
+      }
+      .live-embed iframe {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 1;
+        border: 0;
+      }
+      .live-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 18px;
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 28px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font: 600 14px/1 inherit;
+        text-decoration: none;
+        transition: transform 0.15s, border-color 0.15s;
+      }
+      .btn:hover { transform: translateY(-1px); border-color: var(--gold); color: var(--gold); }
+      .btn.primary {
+        border-color: transparent;
+        background: linear-gradient(180deg, #e2535a, #b8303a);
+        color: #fff;
+      }
+      .btn.primary:hover { color: #fff; filter: brightness(1.06); }
+
+      footer {
+        padding: 48px 24px 64px;
+        border-top: 1px solid var(--line);
+        text-align: center;
+        color: var(--dim);
+        font-size: 13px;
+      }
+
+      /* Language visibility */
+      body[data-lang="en"] [data-ko] { display: none; }
+      body[data-lang="ko"] [data-en] { display: none; }
+
+      @media (max-width: 760px) {
+        .split-2 { grid-template-columns: 1fr; }
+        .palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .statement { padding: 24px 22px; }
+        .topbar { padding: 12px 16px; }
+      }
+    </style>
+  </head>
+  <body data-lang="en">
+    <nav class="topbar">
+      <a class="brand" href="/">Cushion Tetris 3D</a>
+      <div class="nav-right">
+        <a href="/"><span data-en>Installation</span><span data-ko>라이브 설치</span></a>
+        <a href="/tune"><span data-en>Camera Tuner</span><span data-ko>카메라 튜너</span></a>
+        <a href="https://github.com/jin-dalrae/tetris-node" target="_blank" rel="noopener">GitHub</a>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button id="btn-en" class="active" type="button">EN</button>
+          <button id="btn-ko" type="button">한국어</button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container">
+      <!-- HERO -->
+      <header class="hero">
+        <p class="eyebrow">
+          <span data-en>Portfolio Case Study · NODE Palo Alto · December 2026</span>
+          <span data-ko>포트폴리오 케이스 스터디 · NODE 팔로알토 · 2026년 12월</span>
+        </p>
+        <h1>
+          <span data-en>Letting Go of the Grid</span>
+          <span data-ko>그리드를 내려놓았을 때</span>
+        </h1>
+        <p class="subtitle">
+          <span data-en>
+            How a rule-bound Christmas 3D Tetris prototype evolved through iterative conversation into a
+            five-surface generative plush installation for NODE's suspended LED cube and 8640 × 2448 Entrance wall.
+          </span>
+          <span data-ko>
+            규칙에 맞춰 줄을 지우는 3D 테트리스 프로토타입에서 출발해, 반복적인 대화와 시각적 실험을 거쳐
+            NODE의 4면 공중 LED 큐브와 8640 × 2448 입구 월을 채우는 5면 동기화 제너러티브 인스톨레이션으로 완성되기까지의 기록.
+          </span>
+        </p>
+
+        <div class="meta-grid">
+          <div>
+            <div class="meta-label"><span data-en>Exhibition</span><span data-ko>전시</span></div>
+            <div class="meta-val">NODE · Human in the Loop<br />Exhibition 1, Palo Alto</div>
+          </div>
+          <div>
+            <div class="meta-label"><span data-en>Surfaces</span><span data-ko>전시 디스플레이</span></div>
+            <div class="meta-val">
+              <span data-en>4× LED Cube (1280 × 1280)<br />Entrance Wall (8640 × 2448)</span>
+              <span data-ko>4면 LED 큐브 (1280 × 1280)<br />입구 LED 월 (8640 × 2448)</span>
+            </div>
+          </div>
+          <div>
+            <div class="meta-label"><span data-en>Technology</span><span data-ko>기술 스택</span></div>
+            <div class="meta-val">Three.js · Custom GLSL Felt Shader<br />cannon-es · UTC World-Clock Sync</div>
+          </div>
+          <div>
+            <div class="meta-label"><span data-en>Role</span><span data-ko>역할</span></div>
+            <div class="meta-val">
+              <span data-en>Concept, Art Direction &amp;<br />Interactive Prototyping</span>
+              <span data-ko>컨셉 · 아트 디렉션 &amp;<br />인터랙티브 프로토타이핑</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- ARTIST STATEMENT -->
+      <div class="statement">
+        <div class="statement-tag">
+          <span data-en>Artist Statement</span>
+          <span data-ko>작가 노트</span>
+        </div>
+        <div data-en>
+          <p>
+            What happens when Tetris lets go of the grid? Soft, stuffed-felt 3D cushions in jewel-tone holiday velvet
+            tumble freely from the sky, bounce off one another, and pile into a cozy winter heap while fine snow drifts
+            and settles across their folds.
+          </p>
+          <p>
+            This year's Christmas gifts are stacking here not for you to carry home, but as a reminder that you don't
+            have to fit into a mold or clear every row. If Tetris blocks were our holiday gifts, they would spin freely,
+            bounce softly off each other, and land wherever gravity takes them. Don't try to match them—watching the
+            cushions stack irregularly and letting go of the urge to make everything line up, somewhere you can truly
+            rest, is this Christmas gift from me and NODE.
+          </p>
+        </div>
+        <div data-ko>
+          <p>
+            테트리스가 그리드를 내려놓으면 어떤 일이 벌어질까요? 보석빛 벨벳 질감의 폭신한 3D 펠트 쿠션들이 하늘에서
+            자유롭게 구르며 떨어지고, 서로 부드럽게 부딪히며 포근한 겨울 더미로 쌓여갑니다. 그 위로 고운 눈송이가
+            날려 쿠션 주름 위에 살포시 내려앉습니다.
+          </p>
+          <p>
+            올해의 크리스마스 선물은 집에 가져가라고 쌓아둔 것이 아니라, 억지로 틀에 맞추거나 모든 줄을 맞춰 비워내지
+            않아도 괜찮다는 마음을 담아 쌓였습니다. 테트리스 블록이 우리의 크리스마스 선물이라면, 마음껏 회전하고 서로
+            부딪히며 중력이 이끄는 대로 내려앉을 것입니다. 억지로 맞추려 애쓰지 않아도 됩니다—불규칙하게 쌓이는 쿠션을
+            바라보며 모든 것을 딱 맞춰야 한다는 강박을 잠시 내려놓고 온전히 쉬어갈 수 있는 시간, 그것이 저와 NODE가
+            건네는 크리스마스 선물입니다.
+          </p>
+        </div>
+      </div>
+
+      <!-- CHAPTER 01 -->
+      <section class="chapter">
+        <div class="chapter-num">Chapter 01</div>
+        <h2>
+          <span data-en>Starting With Rules: Grid-Locked 3D Tetris</span>
+          <span data-ko>규칙에서 시작하다: 그리드에 갇힌 3D 테트리스</span>
+        </h2>
+        <div class="prose">
+          <p data-en>
+            The first prototype began with a literal premise: a 10 × 10 × 10 Christmas-colored 3D Tetris well with
+            no score, where completed planes clear and upper pieces drop down—viewed orthographically from the four
+            sides of NODE's suspended LED cube. Early builds even arranged green blocks into a tidy holiday tree
+            beneath string fairy lights and a midnight-blue grid sky.
+          </p>
+          <p data-ko>
+            첫 번째 프로토타입은 정직한 3D 테트리스에서 출발했습니다. 점수 없는 10 × 10 × 10 공간에서 한 면이 가득 차면
+            사라지고 위 블록이 내려오는 구조였고, NODE 공중 LED 큐브의 네 면을 원근 없는 정투영으로 보여주었습니다.
+            초기 버전은 밤하늘 그리드와 전구 장식 아래 초록 블록으로 크리스마스 트리 모양을 쌓아 올렸습니다.
+          </p>
+        </div>
+
+        <figure>
+          <img src="/story/v1-tree-grid.png" alt="Early grid-locked 3D Tetris Christmas tree across four cube faces" />
+          <figcaption>
+            <strong data-en>Iteration 01 — Grid-locked tree prototype.</strong>
+            <strong data-ko>초기 시안 01 — 그리드 기반 트리 프로토타입.</strong>
+            <span data-en>
+              Midnight-blue sky, decorative fairy lights, visible grid lines, and 2D-extruded glossy green blocks
+              stacked into a predetermined tree silhouette across all four cube faces.
+            </span>
+            <span data-ko>
+              밤하늘 배경과 전구 장식, 눈에 띄는 격자선, 그리고 2D 모양에 두께만 준 광택 블록들이 정해진 트리 실루엣으로
+              4면에 정렬되어 있던 초기 단계.
+            </span>
+          </figcaption>
+        </figure>
+
+        <div class="dialogue">
+          <div class="dialogue-who"><span data-en>Direction Shift</span><span data-ko>작업 중 방향 전환</span></div>
+          <blockquote>
+            “You are working with a Three.js shader—stack the cushions in random order, no need to make it look like
+            a tree! And the Tetris piece should be a true 3D shape; current ones are just 2D shapes with depth.”
+          </blockquote>
+        </div>
+
+        <div class="prose">
+          <p data-en>
+            Seeing the first render on screen immediately clarified what felt wrong: a pre-scripted tree looked rigid,
+            and flat tetrominoes extruded along one axis didn't feel sculptural when walked around on a 4-sided hanging
+            cube. The pieces needed genuine 3D polycube volume and a tactile fabric surface—not glossy plastic.
+          </p>
+          <p data-ko>
+            첫 렌더를 눈으로 확인하자 무엇이 어색한지 바로 드러났습니다. 트리 모양으로 억지 정렬된 배치는 경직돼 보였고,
+            평면 테트로미노에 두께만 준 형태는 사방에서 둘러보는 4면 큐브 위에서 입체감이 부족했습니다. 플라스틱 같은 광택
+            대신 진짜 3D 폴리큐브 부피와 포근한 패브릭 질감이 필요했습니다.
+          </p>
+        </div>
+      </section>
+
+      <!-- CHAPTER 02 -->
+      <section class="chapter">
+        <div class="chapter-num">Chapter 02</div>
+        <h2>
+          <span data-en>The Turning Point: Letting Go of Tetris</span>
+          <span data-ko>전환점: 테트리스의 제약을 내려놓다</span>
+        </h2>
+
+        <div class="dialogue">
+          <div class="dialogue-who"><span data-en>Core Concept Breakthrough</span><span data-ko>핵심 컨셉의 탄생</span></div>
+          <blockquote>
+            “Let's forget about having them Tetris... we can give them freedom of spinning and just piling up without
+            constraint.”
+          </blockquote>
+        </div>
+
+        <div class="prose">
+          <p data-en>
+            That single decision transformed the work from a game simulation into an emotional holiday piece. Dropping
+            the grid opened the door to real 3D rigid-body physics (<code>cannon-es</code>): every cushion enters with
+            free 3D quaternion spin, bounces with damped squash-and-stretch springs, rolls into crevices, and settles
+            wherever gravity takes it.
+          </p>
+          <p data-ko>
+            이 한 마디가 작업을 게임 시뮬레이션에서 따뜻한 연말 설치 미술로 바꾸어 놓았습니다. 그리드를 없애고
+            <code>cannon-es</code> 기반의 자유 3D 강체 물리를 도입하자, 쿠션들은 공중에서 자유롭게 회전하며 떨어지고,
+            착지할 때 말랑하게 눌렸다 튀어 오르며 중력이 이끄는 틈새로 자연스럽게 파고들기 시작했습니다.
+          </p>
+          <p data-en>
+            In parallel, the geometry was rebuilt into unified, foldless stuffed-felt shells using true 3D polycubes,
+            paired with a custom Three.js wool-felt shader—injecting procedural fiber fuzz, soft Fresnel velvet sheen,
+            and 3D diagonal candy-cane stripes directly into <code>MeshPhysicalMaterial</code>.
+          </p>
+          <p data-ko>
+            동시에 지오메트리도 각진 2D 블록에서 매끄럽게 이어진 입체 3D 폴리큐브 쿠션 셸로 다시 설계했고,
+            Three.js <code>MeshPhysicalMaterial</code>에 커스텀 GLSL 셰이더를 주입해 양모 펠트의 미세한 보풀,
+            프레넬 벨벳 광택, 3D 캔디케인 줄무늬까지 구현했습니다.
+          </p>
+        </div>
+
+        <figure>
+          <img src="/story/v2-free-pile-grid.png" alt="Free-spinning stuffed-felt 3D cushions on void black with early grid lines" />
+          <figcaption>
+            <strong data-en>Iteration 02 — Free rigid-body cushion pile on void black.</strong>
+            <strong data-ko>중간 작업본 02 — 보이드 블랙 위 자유 물리 쿠션 더미.</strong>
+            <span data-en>
+              True 3D plush shapes tumbling freely under snow—though subtle grid lines and the white floor bar still
+              remained before the final exhibition cleanup.
+            </span>
+            <span data-ko>
+              진짜 3D 패브릭 쿠션들이 눈 속에서 자유롭게 쌓이기 시작한 시점. 최종 전시 마감 전이라 미세한 격자선과
+              하단 흰 바가 아직 남아 있던 상태입니다.
+            </span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- CHAPTER 03 -->
+      <section class="chapter">
+        <div class="chapter-num">Chapter 03</div>
+        <h2>
+          <span data-en>Void Black &amp; Four Holiday Palettes</span>
+          <span data-ko>보이드 블랙과 네 가지 컬러 팔레트 실험</span>
+        </h2>
+        <div class="prose">
+          <p data-en>
+            On physical LED panels, pure <code>#000000</code> void black turns off the diodes completely—making the
+            suspended cube disappear into the dark room so the plush cushions float like illuminated sculptures.
+            Against pure black, the original pastel tones felt too bright, so we rendered four tactile color studies
+            side by side before locking the exhibition palette.
+          </p>
+          <p data-ko>
+            실제 LED 패널에서는 완전한 순흑색(<code>#000000</code>)이 소자를 꺼버리기 때문에, 전시 공간의 어둠 속으로
+            프레임이 녹아들며 쿠션만 공중에 떠 있는 듯한 입체감을 만듭니다. 순흑색 위에서 기존 파스텔 톤이 다소 떠
+            보였기 때문에, 네 가지 질감 팔레트를 나란히 렌더링해 비교했습니다.
+          </p>
+        </div>
+
+        <div class="palette-grid">
+          <figure class="palette-card">
+            <img src="/story/palette-a.jpg" alt="Palette A: Rich Nordic Wool" />
+            <figcaption><strong>A · Rich Nordic Wool</strong><br />Cranberry, dark pine, oatmeal</figcaption>
+          </figure>
+          <figure class="palette-card">
+            <img src="/story/palette-b.jpg" alt="Palette B: Vintage Holiday" />
+            <figcaption><strong>B · Vintage Holiday</strong><br />Brick red, moss, mustard</figcaption>
+          </figure>
+          <figure class="palette-card selected">
+            <img src="/story/palette-c.jpg" alt="Palette C: Jewel-Tone Velvet (Selected)" />
+            <figcaption>
+              <strong>C · Jewel-Tone Velvet</strong><span class="badge">Final</span><br />
+              Ruby, emerald, plum, gold
+            </figcaption>
+          </figure>
+          <figure class="palette-card">
+            <img src="/story/palette-d.jpg" alt="Palette D: Soft Milky Winter" />
+            <figcaption><strong>D · Soft Milky Winter</strong><br />Dusty rose, mint, buttercream</figcaption>
+          </figure>
+        </div>
+
+        <div class="prose">
+          <p data-en>
+            <strong>Jewel-Tone Velvet (C)</strong> won for its luminous contrast on black LEDs. After watching the live
+            installation in person, we caught a subtle color-order bias and replaced independent random draws with a
+            seeded <strong>24-piece Fisher-Yates shuffle bag</strong>—nudging warm white &amp; red cushions up by +8.3%
+            (45.8%) and cooling blue &amp; green down by −8.3% (29.2%) so every moment feels distinctly festive.
+          </p>
+          <p data-ko>
+            검은 LED 위에서 가장 깊은 대비를 보여준 <strong>Jewel-Tone Velvet(C)</strong>이 최종 선정되었습니다.
+            이후 실제 전시 화면을 보며 색상 순서가 치우쳐 보이는 느낌을 잡아내기 위해, 시드 기반의
+            <strong>24개 피셔-예이츠 셔플 백</strong>으로 교체해 화이트·레드 계열을 +8.3% 늘리고(45.8%) 블루·그린
+            계열을 −8.3% 줄여(29.2%) 언제 보아도 따뜻한 크리스마스 밸런스가 유지되도록 다듬었습니다.
+          </p>
+        </div>
+      </section>
+
+      <!-- CHAPTER 04 -->
+      <section class="chapter">
+        <div class="chapter-num">Chapter 04</div>
+        <h2>
+          <span data-en>Scaling to Architecture: 5 Surfaces, 1 World Clock</span>
+          <span data-ko>공간으로 확장하다: 5개 디스플레이, 하나의 시계</span>
+        </h2>
+        <div class="prose">
+          <p data-en>
+            NODE's Exhibition 1 pairs the four-sided suspended cube (four 1280 × 1280 screens) with a massive
+            <strong>8640 × 2448 (32:9) Entrance LED wall</strong> directly behind it. The Entrance wall went through its
+            own evolution: starting as a 1-deep strip of flat 2D shapes, expanding to depth 3 with full 3D free spin
+            (with frictionless containment planes so spinning cushions never wedge), and finally adopting the cube's
+            true 3D volumetric shape pool and a smooth 10% refill whenever the wall clears.
+          </p>
+          <p data-ko>
+            NODE Exhibition 1은 4면 공중 LED 큐브(1280 × 1280 × 4)와 그 뒤를 가로지르는 거대한
+            <strong>8640 × 2448 (32:9) 입구 LED 월</strong>로 구성됩니다. 입구 월 역시 1층 깊이의 평면 2D 블록에서
+            출발해, 3층 깊이와 완전한 3D 자유 회전(벽 끼임을 막는 무마찰 경계 포함)으로 진화했고, 마지막에는 큐브와
+            동일한 진짜 3D 입체 쿠션 풀을 적용해 가득 차고 비워질 때마다 10%가 채워진 상태로 자연스럽게 이어지게
+            완성했습니다.
+          </p>
+        </div>
+
+        <div class="split-2">
+          <figure>
+            <img src="/story/v3-wall-planar.png" alt="Earlier Entrance LED wall with flat 2D shapes and white floor bar" />
+            <figcaption>
+              <strong data-en>Before — 2D planar wall cushions</strong>
+              <strong data-ko>이전 — 평면 2D 월 쿠션</strong><br />
+              <span data-en>Flat shapes with white floor bar and faint grid lines.</span>
+              <span data-ko>평면 형태와 하단 흰 바, 격자선이 남아 있던 초기 월.</span>
+            </figcaption>
+          </figure>
+          <figure>
+            <img src="/story/v4-wall-final.jpg" alt="Final Entrance LED wall with true 3D volumetric polycube cushions" />
+            <figcaption>
+              <strong data-en>After — True 3D volumetric wall</strong>
+              <strong data-ko>최종 — 입체 3D 폴리큐브 월</strong><br />
+              <span data-en>Depth-3 free-spinning 3D polycubes, zero HUD or margins, 10% auto-refill.</span>
+              <span data-ko>3층 깊이 자유 회전 3D 쿠션, 여백·텍스트 제거, 클리어 후 10% 자동 재시작.</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="spec-grid">
+          <div class="spec-card">
+            <h3><span data-en>11° Subtle Perspective &amp; Depth</span><span data-ko>11° 미세 원근과 깊이감</span></h3>
+            <p data-en>
+              Pure orthographic views flattened the 10 × 10 box, while 26° cropped the edges. Settling on an 11°
+              perspective framed to the full front face preserved zero side-cropping while letting light shadows and
+              gentle depth fog give the interior real volume.
+            </p>
+            <p data-ko>
+              완전 정투영은 10 × 10 박스 내부의 깊이감이 부족했고, 26° 원근은 양옆 쿠션을 잘라냈습니다. 전면 10단위를
+              딱 맞추는 11° 미세 원근에 은은한 그림자와 안개를 더해, 잘림 없이 자연스러운 3D 깊이감을 찾았습니다.
+            </p>
+          </div>
+          <div class="spec-card">
+            <h3><span data-en>Interactive Snow Physics</span><span data-ko>쿠션과 상호작용하는 눈송이</span></h3>
+            <p data-en>
+              Fine snowflakes (<code>sizeAttenuation: false</code> so perspective never bloats them) softly bounce off
+              cushion surfaces or settle on top of the velvet folds for a few seconds before drifting away—decoupled
+              from the physics PRNG so frame-rate differences never break multi-screen sync.
+            </p>
+            <p data-ko>
+              원근 카메라에서도 크기가 커지지 않는 고운 눈송이가 쿠션 표면에서 가볍게 튀어 오르거나 몇 초간 살포시
+              내려앉습니다. 물리 난수와 분리해 기기별 프레임 속도 차이가 생겨도 동기화가 깨지지 않도록 설계했습니다.
+            </p>
+          </div>
+          <div class="spec-card">
+            <h3><span data-en>UTC World-Clock Lockstep</span><span data-ko>UTC 세계시 5면 자동 동기화</span></h3>
+            <p data-en>
+              All five exhibition surfaces lock to a shared 10-minute UTC clock calibrated against the origin server's
+              HTTP <code>Date</code> header. NODE loads one URL (<code>/live</code>) with <code>?surface=</code>, and
+              every display stays in seamless physical lockstep.
+            </p>
+            <p data-ko>
+              5개 디스플레이 모두 서버의 HTTP <code>Date</code> 헤더로 오차를 보정하는 10분 단위 UTC 세계시에 맞춰
+              동작합니다. NODE가 <code>/live?surface=</code>로 각 화면을 열기만 하면 별도 서버 없이 물리 시뮬레이션이
+              완벽히 동기화됩니다.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 05 -->
+      <section class="chapter">
+        <div class="chapter-num">Chapter 05</div>
+        <h2>
+          <span data-en>Final Installation &amp; Live View</span>
+          <span data-ko>최종 전시와 라이브 프리뷰</span>
+        </h2>
+
+        <div class="prose">
+          <p data-en>
+            During the exhibition in Palo Alto, visitors walked around the suspended cube and watched the irregular
+            velvet heap build slowly against void black—prompting one last on-site tool,
+            <a href="/tune"><code>/tune</code></a>, to test elevated look-down viewpoints live on the gallery floor.
+          </p>
+          <p data-ko>
+            팔로알토 NODE 전시 현장에서는 관람객이 공중 큐브를 둘러보며 순흑색 공간 위에 불규칙하게 쌓이는 벨벳 쿠션을
+            바라보았고, 현장에서 바로 내려다보는 시점과 원근 각도를 실시간으로 실험할 수 있는
+            <a href="/tune"><code>/tune</code></a> 카메라 튜너까지 더해져 작업을 마무리했습니다.
+          </p>
+        </div>
+
+        <figure style="max-width: 620px; margin-left: auto; margin-right: auto;">
+          <img src="/story/v5-final-cube.jpg" alt="Final 1080x1080 front face render of Cushion Tetris 3D" />
+          <figcaption>
+            <strong data-en>Final exhibition render — LED cube front face (1:1).</strong>
+            <strong data-ko>최종 전시 렌더 — LED 큐브 전면 (1:1).</strong>
+            <span data-en>
+              Jewel-Tone Velvet 3D polycubes, weighted color shuffle, 11° perspective, soft shadows, cushion-bouncing
+              snow, and zero HUD clutter.
+            </span>
+            <span data-ko>
+              Jewel-Tone Velvet 3D 폴리큐브, 가중 셔플 팔레트, 11° 원근, 부드러운 그림자와 눈송이 상호작용,
+              텍스트·여백 없는 순수 전시 화면.
+            </span>
+          </figcaption>
+        </figure>
+
+        <div class="live-embed">
+          <iframe
+            src="/side.html?clean&nosync&start=20"
+            title="Live interactive 4-side preview of Cushion Tetris 3D"
+            loading="lazy"
+          ></iframe>
+          <div class="live-bar">
+            <span>
+              <span data-en>Live WebGL simulation — all 4 synchronized LED cube faces (front · right · back · left)</span>
+              <span data-ko>실시간 WebGL 시뮬레이션 — 동기화된 LED 큐브 4면 (front · right · back · left)</span>
+            </span>
+            <a href="/wall.html?clean" target="_blank" rel="noopener">
+              <span data-en>Open 32:9 Entrance Wall ↗</span>
+              <span data-ko>32:9 입구 월 열기 ↗</span>
+            </a>
+          </div>
+        </div>
+
+        <ul class="timeline">
+          <li>
+            <strong>v0.1 · Grid-locked Christmas tree</strong> —
+            <span data-en>10 × 10 × 10 orthographic 3D Tetris well across 4 cube sides.</span>
+            <span data-ko>4면 정투영 10 × 10 × 10 3D 테트리스 트리 프로토타입.</span>
+          </li>
+          <li>
+            <strong>v0.4 · Plush shader &amp; true 3D polycubes</strong> —
+            <span data-en>Replaced extruded 2D blocks with unified foldless 3D pillow shells and custom GLSL wool-felt shading.</span>
+            <span data-ko>2D 돌출 블록을 통합 3D 입체 쿠션 셸과 커스텀 GLSL 양모 펠트 셰이더로 전면 교체.</span>
+          </li>
+          <li>
+            <strong>v0.5 · Letting go of the grid</strong> —
+            <span data-en>Switched to free-spinning <code>cannon-es</code> rigid-body piling with damped squash bounce.</span>
+            <span data-ko><code>cannon-es</code> 기반 자유 회전·자유 적층 강체 물리 및 탄성 바운스 전환.</span>
+          </li>
+          <li>
+            <strong>v0.7 · Void black, Jewel-Tone Velvet &amp; Entrance wall</strong> —
+            <span data-en>Pure <code>#000000</code> LED backdrop, 4-palette study (selected C), and 8640 × 2448 wall expanded to depth 3 with true 3D free spin.</span>
+            <span data-ko>순흑색 LED 배경, 4종 팔레트 비교(C 확정), 8640 × 2448 입구 월 3층 깊이·3D 자유 회전 확장.</span>
+          </li>
+          <li>
+            <strong>v1.0 · Gallery polish &amp; UTC sync</strong> —
+            <span data-en>11° subtle perspective, cushion-bouncing snow, weighted color shuffle, 10-minute UTC world-clock sync across all 5 surfaces, <code>/live?surface=</code> routing, 10% wall refill, and <code>/tune</code> camera tool.</span>
+            <span data-ko>11° 미세 원근, 쿠션 상호작용 눈송이, 가중 색상 셔플, 5면 UTC 세계시 동기화, <code>/live?surface=</code> 라우팅, 10% 월 재시작, <code>/tune</code> 카메라 튜너 완성.</span>
+          </li>
+        </ul>
+
+        <div class="cta-row">
+          <a class="btn primary" href="/"><span data-en>Launch Installation</span><span data-ko>라이브 인스톨레이션 보기</span></a>
+          <a class="btn" href="/tune"><span data-en>Try Camera Tuner</span><span data-ko>카메라 튜너 체험</span></a>
+          <a class="btn" href="https://github.com/jin-dalrae/tetris-node" target="_blank" rel="noopener">
+            <span data-en>Source on GitHub</span><span data-ko>GitHub 소스 코드</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Cushion Tetris 3D · Built for NODE Palo Alto (Human in the Loop · Exhibition 1) · Three.js &amp; cannon-es
+    </footer>
+
+    <script>
+      const btnEn = document.getElementById('btn-en');
+      const btnKo = document.getElementById('btn-ko');
+      function setLang(lang) {
+        document.body.dataset.lang = lang;
+        document.documentElement.lang = lang;
+        btnEn.classList.toggle('active', lang === 'en');
+        btnKo.classList.toggle('active', lang === 'ko');
+      }
+      btnEn.addEventListener('click', () => setLang('en'));
+      btnKo.addEventListener('click', () => setLang('ko'));
+      const qLang = new URLSearchParams(location.search).get('lang');
+      if (qLang === 'ko') setLang('ko');
+    </script>
+  </body>
+</html>

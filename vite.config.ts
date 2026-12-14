@@ -10,6 +10,7 @@ export default defineConfig({
         wall: resolve(__dirname, 'wall.html'),
         live: resolve(__dirname, 'live.html'),
         tune: resolve(__dirname, 'tune.html'),
+        story: resolve(__dirname, 'story.html'),
       },
     },
   },
